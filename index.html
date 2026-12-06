@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="pillowfort:mobile-ready">
+  <title>АВТОДОР: ТВОЯ ПРОФЕССИЯ — ТВОЙ МАРШРУТ</title>
+  <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 3D Site Inspection Loupe (Active in Quality Task 1) -->
+    <div id="inspection-loupe" class="inspection-loupe hidden" aria-hidden="true">
+      <div class="loupe-ring"></div>
+      <div id="loupe-status-text" class="loupe-label">Водите лупой по 3D-сцене, чтобы найти дефекты</div>
+    </div>
+
+    <!-- HUD Layer (Visible in playing state) -->
+    <div id="hud-layer" class="ui-layer hidden">
+      <div class="hud-top">
+        <div class="hud-top-left">
+          <button id="btn-hud-home" class="btn-icon-pill" title="К выбору специальности">
+            <span class="icon">☰</span>
+            <span class="label">МЕНЮ</span>
+          </button>
+          <div class="hud-role-badge">
+            <div id="hud-role-title" class="hud-role-name">08.02.02 • Строитель мостов</div>
+            <div id="hud-step-label" class="hud-step-text">Задание 1 из 5 • Специалист</div>
+          </div>
+        </div>
+
+        <div class="hud-metrics" aria-label="Показатели проекта">
+          <div class="metric-pill" data-metric="budget" title="Бюджет проекта">
+            <div class="metric-head">
+              <span class="metric-icon">₽</span>
+              <span class="metric-name">Бюджет</span>
+              <span id="val-budget" class="metric-val">75</span>
+            </div>
+            <div class="metric-track"><div id="bar-budget" class="metric-fill fill-budget" style="width:75%"></div></div>
+          </div>
+          <div class="metric-pill" data-metric="quality" title="Качество работ">
+            <div class="metric-head">
+              <span class="metric-icon">★</span>
+              <span class="metric-name">Качество</span>
+              <span id="val-quality" class="metric-val">75</span>
+            </div>
+            <div class="metric-track"><div id="bar-quality" class="metric-fill fill-quality" style="width:75%"></div></div>
+          </div>
+          <div class="metric-pill" data-metric="schedule" title="Сроки выполнения">
+            <div class="metric-head">
+              <span class="metric-icon">⏱</span>
+              <span class="metric-name">Сроки</span>
+              <span id="val-schedule" class="metric-val">75</span>
+            </div>
+            <div class="metric-track"><div id="bar-schedule" class="metric-fill fill-schedule" style="width:75%"></div></div>
+          </div>
+          <div class="metric-pill" data-metric="reliability" title="Надёжность объекта">
+            <div class="metric-head">
+              <span class="metric-icon">🛡</span>
+              <span class="metric-name">Надёжность</span>
+              <span id="val-reliability" class="metric-val">75</span>
+            </div>
+            <div class="metric-track"><div id="bar-reliability" class="metric-fill fill-reliability" style="width:75%"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="score-pill">
+            <span class="score-label">ОЧКИ</span>
+            <span id="hud-score" class="score-num">0</span>
+          </div>
+          <button id="btn-perf-hud" class="btn-icon-pill btn-perf" title="Упрощённая анимация для слабых устройств" aria-pressed="false">
+            <span class="icon">⚡</span>
+            <span class="label">Упрощ. анимация</span>
+          </button>
+          <button id="btn-fullscreen-hud" class="btn-icon-circle btn-fullscreen" title="Полноэкранный режим" aria-label="Полноэкранный режим">⛶</button>
+          <button id="btn-mute-hud" class="btn-icon-circle" title="Звук" aria-label="Звук">🔊</button>
+        </div>
+      </div>
+
+      <div id="hud-left-stack" class="hud-left-stack">
+        <!-- Living Engineering World Live Window -->
+        <div id="site-live-box" class="site-live-box">
+          <div id="site-live-header" class="site-live-header">
+            <div class="site-live-kicker">
+              <span class="site-live-dot"></span>
+              <span>ЧТО ПРОИСХОДИТ НА СТРОЙКЕ?</span>
+            </div>
+            <button id="btn-toggle-live" class="site-live-toggle" title="Свернуть/развернуть" aria-label="Свернуть или развернуть">▾</button>
+          </div>
+          <div id="site-live-body" class="site-live-body">
+            <div id="site-live-stage" class="site-live-stage">Подготовка площадки</div>
+            <div id="site-live-msg" class="site-live-msg">Стройплощадка готова к началу инженерных работ.</div>
+            <div id="site-live-next" class="site-live-next hidden"></div>
+          </div>
+        </div>
+
+        <!-- Mentor Pop-up Toast -->
+        <div id="mentor-toast" class="mentor-toast hidden">
+          <div class="mentor-avatar">👷</div>
+          <div class="mentor-body">
+            <div class="mentor-title">НАСТАВНИК КОЛЛЕДЖА</div>
+            <div id="mentor-text" class="mentor-msg">Добро пожаловать на стройплощадку!</div>
+          </div>
+          <button id="btn-mentor-close" class="mentor-close" aria-label="Закрыть совет">✕</button>
+        </div>
+      </div>
+
+      <!-- Interactive Task Panel -->
+      <div id="task-panel" class="task-panel">
+        <div class="task-header">
+          <div class="task-header-info">
+            <div id="task-kicker" class="task-kicker">ЗАДАНИЕ 1 ИЗ 5</div>
+            <h2 id="task-title" class="task-title">Загрузка задания...</h2>
+          </div>
+          <div class="task-header-actions">
+            <button id="btn-hint-task" class="btn-hint-pill" title="Показать подсказку (без подсказки начисляется бонус)">💡 Подсказка</button>
+            <button id="btn-toggle-panel" class="btn-collapse" title="Свернуть/развернуть панель">▾</button>
+          </div>
+        </div>
+        <div id="task-scroll-body" class="task-scroll-body">
+          <p id="task-desc" class="task-desc"></p>
+          <div id="task-hint-box" class="task-hint-box hidden"></div>
+          <div id="task-content" class="task-content"></div>
+          <div id="task-feedback" class="task-feedback hidden"></div>
+        </div>
+        <div id="task-actions" class="task-actions"></div>
+      </div>
+    </div>
+
+    <!-- START SCREEN (Over live 3D scene) -->
+    <div id="screen-title" class="ui-layer screen-overlay">
+      <div class="title-top-bar">
+        <div class="college-header-box">
+          <div class="college-logo-wrap" title="Официальный логотип Ростовского-на-Дону автодорожного колледжа">
+            <img src="assets/images/radk-logo.webp" alt="Официальный логотип Ростовского-на-Дону автодорожного колледжа (РАДК)" class="college-logo-img">
+          </div>
+          <div class="college-official-name">
+            ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ РОСТОВСКОЙ ОБЛАСТИ «РОСТОВСКИЙ-НА-ДОНУ АВТОДОРОЖНЫЙ КОЛЛЕДЖ»
+          </div>
+        </div>
+        <div class="title-top-actions">
+          <button id="btn-fullscreen-title" class="btn-icon-circle btn-fullscreen" title="Полноэкранный режим" aria-label="Полноэкранный режим">⛶</button>
+          <button id="btn-mute-title" class="btn-icon-circle" title="Звук" aria-label="Звук">🔊</button>
+        </div>
+      </div>
+
+      <div class="title-hero">
+        <div class="title-badge">ИНТЕРАКТИВНЫЙ 3D-СИМУЛЯТОР СТРОИТЕЛЬСТВА</div>
+        <h1 class="game-title">АВТОДОР:<br><span>ТВОЯ ПРОФЕССИЯ — ТВОЙ МАРШРУТ</span></h1>
+        <p class="game-slogan">«Создаём дороги. Соединяем города. Строим будущее»</p>
+
+        <div class="difficulty-selector" aria-label="Уровень сложности">
+          <span class="diff-label">Уровень сложности:</span>
+          <div id="title-difficulty-bar" class="diff-pills">
+            <button type="button" class="diff-pill" data-diff="beginner">Начинающий</button>
+            <button type="button" class="diff-pill active" data-diff="specialist">Специалист</button>
+            <button type="button" class="diff-pill" data-diff="expert">Эксперт</button>
+          </div>
+          <div id="title-diff-desc" class="diff-desc">Оптимальный режим для школьников: инженерные допуски и бонус +25 очков без подсказки.</div>
+        </div>
+
+        <div class="title-buttons">
+          <button id="btn-start-game" class="btn-primary btn-lg">НАЧАТЬ ИГРУ</button>
+          <button id="btn-choose-prof" class="btn-secondary btn-lg">ВЫБРАТЬ ПРОФЕССИЮ</button>
+          <button id="btn-about-college" class="btn-ghost btn-lg">О КОЛЛЕДЖЕ</button>
+        </div>
+      </div>
+
+      <div class="title-footer-hint">
+        <span>🖱 Вращайте 3D-макет мышью или касанием</span>
+        <span>•</span>
+        <span>8 специальностей • 40 интерактивных задач</span>
+      </div>
+    </div>
+
+    <!-- PROFESSION SELECTION SCREEN -->
+    <div id="screen-select" class="ui-layer screen-overlay hidden">
+      <div class="select-container">
+        <div class="select-header">
+          <div>
+            <div class="select-kicker">РОСТОВСКАЯ ОБЛАСТЬ • НОВАЯ МАГИСТРАЛЬ</div>
+            <h2 class="select-title">ВЫБЕРИТЕ СПЕЦИАЛЬНОСТЬ</h2>
+            <p class="select-subtitle">Восемь направлений подготовки РАДК — в каждой ветке 5 интерактивных заданий на 3D-площадке</p>
+          </div>
+          <div class="select-header-actions">
+            <button id="btn-select-back" class="btn-ghost">← НА ГЛАВНУЮ</button>
+            <button id="btn-fullscreen-select" class="btn-icon-circle btn-fullscreen" title="Полноэкранный режим" aria-label="Полноэкранный режим">⛶</button>
+            <button id="btn-mute-select" class="btn-icon-circle" title="Звук" aria-label="Звук">🔊</button>
+          </div>
+        </div>
+
+        <div class="difficulty-selector difficulty-selector-inline" aria-label="Уровень сложности">
+          <span class="diff-label">Сложность миссии:</span>
+          <div id="select-difficulty-bar" class="diff-pills">
+            <button type="button" class="diff-pill" data-diff="beginner">Начинающий</button>
+            <button type="button" class="diff-pill active" data-diff="specialist">Специалист</button>
+            <button type="button" class="diff-pill" data-diff="expert">Эксперт</button>
+          </div>
+          <span id="select-diff-desc" class="diff-desc-inline">Бонус без подсказки: +25 очков</span>
+        </div>
+
+        <div id="profession-grid" class="profession-grid">
+          <!-- Rendered dynamically from PROFESSIONS for all 8 specialties -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ABOUT COLLEGE MODAL -->
+    <div id="modal-about" class="ui-layer modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="college-logo-wrap college-logo-wrap-sm" title="Официальный логотип Ростовского-на-Дону автодорожного колледжа">
+            <img src="assets/images/radk-logo.webp" alt="Официальный логотип Ростовского-на-Дону автодорожного колледжа (РАДК)" class="college-logo-img">
+          </div>
+          <div>
+            <div class="modal-kicker">О КОЛЛЕДЖЕ</div>
+            <h2 class="modal-title">Ростовский-на-Дону автодорожный колледж</h2>
+          </div>
+          <button id="btn-about-close" class="btn-icon-circle" aria-label="Закрыть">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <p class="modal-official">
+            ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ РОСТОВСКОЙ ОБЛАСТИ «РОСТОВСКИЙ-НА-ДОНУ АВТОДОРОЖНЫЙ КОЛЛЕДЖ»
+          </p>
+          <p>
+            Колледж готовит востребованных специалистов транспортно-дорожной отрасли Юга России по 8 ключевым направлениям: строительство мостов и автодорог, городские пути сообщения, прикладная геодезия, эксплуатация дорожных машин, контроль качества, экономика и страховое дело.
+          </p>
+          <div class="about-grid">
+            <div class="about-item">
+              <strong>🌉 08.02.02 • Инженерные сооружения</strong>
+              <span>Проектирование и возведение мостовых переходов и путепроводов.</span>
+            </div>
+            <div class="about-item">
+              <strong>🛣 08.02.05 • Автодороги и аэродромы</strong>
+              <span>Трассировка магистралей, слои дорожной одежды и укладка покрытий.</span>
+            </div>
+            <div class="about-item">
+              <strong>🚌 08.02.12 • Городские пути сообщения</strong>
+              <span>Транспортные сети города, профиль улицы и организация движения.</span>
+            </div>
+            <div class="about-item">
+              <strong>🔭 21.02.20 • Прикладная геодезия</strong>
+              <span>Тахеометры, нивелирование, разбивка трассы и контроль точности.</span>
+            </div>
+            <div class="about-item">
+              <strong>🚜 23.02.04 • Дорожные машины</strong>
+              <span>Подбор, подготовка, управление и диагностика строительной техники.</span>
+            </div>
+            <div class="about-item">
+              <strong>🔬 27.02.07 • Управление качеством</strong>
+              <span>Лабораторные испытания материалов, ГОСТы и техническая приёмка.</span>
+            </div>
+            <div class="about-item">
+              <strong>📊 38.02.01 • Экономика и бухучёт</strong>
+              <span>Сметы, планирование бюджета, накладные и финансовый контроль.</span>
+            </div>
+            <div class="about-item">
+              <strong>🛡 38.02.02 • Страховое дело</strong>
+              <span>Оценка рисков стройки, страховые полисы и урегулирование убытков.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-about-to-select" class="btn-primary">ВЫБРАТЬ СПЕЦИАЛЬНОСТЬ</button>
+          <button id="btn-about-back" class="btn-ghost">НАЗАД</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FINALE SCREEN (Over celebratory 3D completed highway & bridge) -->
+    <div id="screen-finale" class="ui-layer screen-overlay hidden">
+      <div class="finale-card">
+        <div class="finale-ribbon">МИССИЯ ВЫПОЛНЕНА! МАГИСТРАЛЬ ОТКРЫТА</div>
+        <h2 id="finale-rank" class="finale-rank">Главный инженер мостостроения</h2>
+        <div id="finale-prof-name" class="finale-prof">08.02.02 • Строительство и эксплуатация инженерных сооружений</div>
+
+        <div class="finale-score-row">
+          <div class="finale-score-box">
+            <div class="finale-score-label">НАБРАНО ОЧКОВ</div>
+            <div id="finale-score" class="finale-score-value">420</div>
+          </div>
+          <div class="finale-summary-text" id="finale-summary">
+            Новая магистраль через реку соединила города Ростовской области! Автомобили уже движутся по открытой дороге.
+          </div>
+        </div>
+
+        <div class="finale-metrics" id="finale-metrics">
+          <!-- 4 final metrics rendered dynamically -->
+        </div>
+        <p class="finale-model-note">Учебная модель проекта: условные показатели (0–100%) отражают баланс решений в игре и знакомят со специальностью.</p>
+
+        <div class="finale-actions">
+          <button id="btn-try-another" class="btn-primary btn-lg">ПОПРОБОВАТЬ ДРУГУЮ СПЕЦИАЛЬНОСТЬ</button>
+          <button id="btn-replay-prof" class="btn-secondary">ПРОЙТИ ЗАНОВО</button>
+          <button id="btn-finale-home" class="btn-ghost">НА ГЛАВНУЮ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>

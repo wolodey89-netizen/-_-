@@ -80,10 +80,6 @@
             <span class="score-label">ОЧКИ</span>
             <span id="hud-score" class="score-num">0</span>
           </div>
-          <button id="btn-perf-hud" class="btn-icon-pill btn-perf" title="Упрощённая анимация для слабых устройств" aria-pressed="false">
-            <span class="icon">⚡</span>
-            <span class="label">Упрощ. анимация</span>
-          </button>
           <button id="btn-fullscreen-hud" class="btn-icon-circle btn-fullscreen" title="Полноэкранный режим" aria-label="Полноэкранный режим">⛶</button>
           <button id="btn-mute-hud" class="btn-icon-circle" title="Звук" aria-label="Звук">🔊</button>
         </div>
@@ -97,7 +93,10 @@
               <span class="site-live-dot"></span>
               <span>ЧТО ПРОИСХОДИТ НА СТРОЙКЕ?</span>
             </div>
-            <button id="btn-toggle-live" class="site-live-toggle" title="Свернуть/развернуть" aria-label="Свернуть или развернуть">▾</button>
+            <div class="site-live-actions">
+              <button type="button" id="btn-toggle-live" class="site-live-toggle" title="Свернуть/развернуть" aria-label="Свернуть или развернуть">▾</button>
+              <button type="button" id="btn-close-live" class="site-live-close" title="Закрыть окно" aria-label="Закрыть окно стройки">✕</button>
+            </div>
           </div>
           <div id="site-live-body" class="site-live-body">
             <div id="site-live-stage" class="site-live-stage">Подготовка площадки</div>
@@ -113,8 +112,13 @@
             <div class="mentor-title">НАСТАВНИК КОЛЛЕДЖА</div>
             <div id="mentor-text" class="mentor-msg">Добро пожаловать на стройплощадку!</div>
           </div>
-          <button id="btn-mentor-close" class="mentor-close" aria-label="Закрыть совет">✕</button>
+          <button type="button" id="btn-mentor-close" class="mentor-close" title="Закрыть окно наставника" aria-label="Закрыть окно наставника">×</button>
         </div>
+        <button type="button" id="btn-mentor-reopen" class="btn-mentor-reopen hidden" title="Показать совет наставника" aria-label="Показать совет наставника">
+          <span class="mentor-reopen-icon">👷</span>
+          <span class="mentor-reopen-label">Наставник</span>
+          <span class="mentor-reopen-dot" aria-hidden="true"></span>
+        </button>
       </div>
 
       <!-- Interactive Task Panel -->

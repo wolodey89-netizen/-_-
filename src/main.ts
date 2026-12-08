@@ -62,10 +62,11 @@ class AvtodorGame {
   private siteLiveStage = document.getElementById('site-live-stage')!;
   private siteLiveMsg = document.getElementById('site-live-msg')!;
   private siteLiveNext = document.getElementById('site-live-next')!;
-  private perfButton = document.getElementById('btn-perf-hud')!;
 
   private mentorToast = document.getElementById('mentor-toast')!;
   private mentorText = document.getElementById('mentor-text')!;
+  private btnMentorReopen = document.getElementById('btn-mentor-reopen')!;
+  private mentorDismissed = false;
 
   private taskPanel = document.getElementById('task-panel')!;
   private taskKicker = document.getElementById('task-kicker')!;
@@ -115,8 +116,8 @@ class AvtodorGame {
     if (this.saveData.muted !== this.audio.isMuted()) {
       this.audio.toggleMute();
     }
-    this.world.setSimplifiedMode(this.saveData.simplifiedMode);
-    this.updatePerfButton();
+    this.saveData.simplifiedMode = false;
+    this.world.setSimplifiedMode(false);
     this.updateMuteIcons();
     this.renderDifficultySelectors();
     this.renderProfessionCards();
@@ -192,9 +193,15 @@ class AvtodorGame {
       this.audio.play('click');
       this.showSelectScreen();
     });
-    document.getElementById('btn-mentor-close')!.addEventListener('click', () => {
+    document.getElementById('btn-mentor-close')!.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.audio.play('click');
-      this.mentorToast.classList.add('hidden');
+      this.dismissMentor();
+    });
+    this.btnMentorReopen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.play('click');
+      this.reopenMentor();
     });
 
     this.btnHintTask.addEventListener('click', (e) => {
@@ -213,16 +220,12 @@ class AvtodorGame {
       e.stopPropagation();
       toggleLiveBox();
     });
-    document.getElementById('site-live-header')?.addEventListener('click', toggleLiveBox);
-
-    this.perfButton.addEventListener('click', () => {
+    document.getElementById('btn-close-live')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.audio.play('click');
-      this.saveData.simplifiedMode = !this.saveData.simplifiedMode;
-      this.world.setSimplifiedMode(this.saveData.simplifiedMode);
-      this.updatePerfButton();
-      this.syncStateSnapshot();
-      persistSaveData(this.saveData);
+      this.siteLiveBox.classList.add('hidden');
     });
+    document.getElementById('site-live-header')?.addEventListener('click', toggleLiveBox);
 
     const toggleTaskPanel = () => {
       this.audio.play('click');
@@ -296,8 +299,12 @@ class AvtodorGame {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !this.modalAbout.classList.contains('hidden')) {
-        this.modalAbout.classList.add('hidden');
+      if (e.key === 'Escape') {
+        if (!this.modalAbout.classList.contains('hidden')) {
+          this.modalAbout.classList.add('hidden');
+        } else if (!this.mentorToast.classList.contains('hidden')) {
+          this.dismissMentor();
+        }
       }
     });
   }
@@ -323,16 +330,6 @@ class AvtodorGame {
     const icon = this.audio.isMuted() ? '🔇' : '🔊';
     for (const btn of this.muteButtons) {
       btn.textContent = icon;
-    }
-  }
-
-  private updatePerfButton(): void {
-    const simple = this.saveData.simplifiedMode;
-    this.perfButton.classList.toggle('active', simple);
-    this.perfButton.setAttribute('aria-pressed', simple ? 'true' : 'false');
-    const labelEl = this.perfButton.querySelector('.label');
-    if (labelEl) {
-      labelEl.textContent = simple ? 'Упрощённая: ВКЛ' : 'Упрощ. анимация';
     }
   }
 
@@ -491,9 +488,8 @@ class AvtodorGame {
     this.hudLayer.classList.remove('hidden');
     this.taskPanel.classList.remove('collapsed');
     document.getElementById('btn-toggle-panel')!.textContent = '▾';
-    this.siteLiveBox.classList.remove('collapsed');
+    this.siteLiveBox.classList.remove('hidden', 'collapsed');
     document.getElementById('btn-toggle-live')!.textContent = '▾';
-    this.updatePerfButton();
 
     this.updateHudMetrics();
     this.mountTask(0);
@@ -573,8 +569,29 @@ class AvtodorGame {
     this.currentTask = null;
   }
 
+  private dismissMentor(): void {
+    this.mentorDismissed = true;
+    this.mentorToast.classList.add('hidden');
+    this.btnMentorReopen.classList.remove('hidden', 'has-unread');
+  }
+
+  private reopenMentor(): void {
+    this.mentorDismissed = false;
+    this.btnMentorReopen.classList.add('hidden');
+    this.btnMentorReopen.classList.remove('has-unread');
+    this.mentorToast.classList.remove('hidden');
+  }
+
   private showMentor(msg: string): void {
     this.mentorText.textContent = msg;
+    if (this.mentorDismissed) {
+      this.mentorToast.classList.add('hidden');
+      this.btnMentorReopen.classList.remove('hidden');
+      this.btnMentorReopen.classList.add('has-unread');
+      return;
+    }
+    this.btnMentorReopen.classList.add('hidden');
+    this.btnMentorReopen.classList.remove('has-unread');
     this.mentorToast.classList.remove('hidden');
   }
 

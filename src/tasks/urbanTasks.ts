@@ -16,6 +16,9 @@ import {
 // ЗАДАНИЕ 1: «Работа с картой транспортной сети» (Анализ перегрузок и классов улиц)
 // ============================================================================
 function urbanTask1(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface NetworkLink {
     id: string;
     name: string;
@@ -25,7 +28,7 @@ function urbanTask1(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const links: NetworkLink[] = [
+  const baseLinks: NetworkLink[] = [
     {
       id: 'l_ave',
       name: 'Проспект Автодорожников (связь с мостом)',
@@ -46,11 +49,24 @@ function urbanTask1(ctx: TaskContext): TaskController {
       id: 'l_yard',
       name: 'Внутриквартальный проезд «Тихий»',
       load: '180 авт/ч • Жилая застройка',
-      currentClass: 'local',
+      currentClass: isExp ? 'magistral' : 'local',
       expectedClass: 'local',
       why: 'Для жилых дворов достаточно спокойной улицы местного значения с ограничением скорости 20–30 км/ч.',
     },
   ];
+
+  if (isExp) {
+    baseLinks.push({
+      id: 'l_tpu',
+      name: 'Выезд с ТПУ и автовокзала на проспект',
+      load: '48 автобусов/ч + пересадка пассажиров',
+      currentClass: 'local',
+      expectedClass: 'transit',
+      why: 'Узел ТПУ обслуживает интенсивный поток общественного транспорта и требует выделенного режима ООТ.',
+    });
+  }
+
+  const links: NetworkLink[] = isBeg ? baseLinks.slice(0, 2) : baseLinks;
 
   const classLabels: Record<'magistral' | 'local' | 'transit', string> = {
     magistral: 'Магистральная',
@@ -66,10 +82,9 @@ function urbanTask1(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'изучите схему городской транспортной сети и назначьте правильную категорию каждому участку, чтобы снять затор у моста и защитить зону колледжа.'
+      `изучите схему городской транспортной сети и назначьте правильную категорию каждому из ${links.length} участков.`
     );
 
-    // Interactive SVG Urban Network Overview
     const mapWrap = document.createElement('div');
     mapWrap.className = 'route-map-wrap';
     mapWrap.style.background = 'linear-gradient(135deg, #162a45 0%, #1e3a5f 100%)';
@@ -171,15 +186,21 @@ function urbanTask1(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('urban_map');
       ctx.setHeader(
         'ЗАДАНИЕ 1 ИЗ 5 • ТРАНСПОРТНАЯ СЕТЬ',
-        'Проанализируй карту городской сети',
-        'Определите функциональный класс городских улиц для снятия перегрузок и защиты пешеходной зоны.'
+        isBeg ? 'Классифицируй 2 главных участка сети' : isExp ? 'Полный аудит 4 узлов городской сети' : 'Проанализируй карту городской сети',
+        `Определите функциональный класс ${links.length} городских улиц для снятия перегрузок и защиты пешеходной зоны.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Проспект Автодорожников → Магистральная; Улица у Колледжа → Улица ООТ; Проезд «Тихий» → Местная.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Проспект Автодорожников → Магистральная; Улица у Колледжа → Улица ООТ.'
+          : isExp
+            ? 'Проспект → Магистральная; Колледж и Выезд с ТПУ → Улица ООТ; Проезд «Тихий» → Местная.'
+            : 'Проспект Автодорожников → Магистральная; Улица у Колледжа → Улица ООТ; Проезд «Тихий» → Местная.'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Городская сеть • Анализ нагрузки',
-        message: 'Классифицируйте проспект у моста, улицу колледжа и местный проезд.',
-        nextHint: 'Выберите категории для 3 участков и утвердите схему.',
+        message: `Классифицируйте ${links.length} участка городской дорожной сети.`,
+        nextHint: `Выберите категории для ${links.length} участков и утвердите схему.`,
         tone: 'info',
       });
       ctx.showMentor('Городская дорожная сеть — это живой организм: нельзя пускать грузовой поток мимо студенческих переходов!');
@@ -198,6 +219,9 @@ function urbanTask1(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 2: «Выбор маршрута соединения городских объектов»
 // ============================================================================
 function urbanTask2(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface UrbanRouteOpt {
     id: 'direct' | 'transit' | 'bypass';
     title: string;
@@ -208,35 +232,86 @@ function urbanTask2(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const routes: UrbanRouteOpt[] = [
-    {
-      id: 'direct',
-      title: 'Коридор А: Через плотный жилой двор напрямую',
-      time: '9 мин',
-      coverage: '1 из 3 остановок',
-      safety: 'Низкая (снос сквера)',
-      optimal: false,
-      why: 'Прямая пробивка через дворы разрушает зелёную зону и не охватывает ТПУ.',
-    },
-    {
-      id: 'transit',
-      title: 'Коридор Б: Проспект с выделенной полосой ОТ (Жилой массив → Колледж → ТПУ → Мост)',
-      time: '7 мин',
-      coverage: '100% объектов города',
-      safety: 'Высокая (раздельные потоки)',
-      optimal: true,
-      why: 'Коридор Б соединяет все ключевые городские объекты кратчайшим безопасным путём с приоритетом автобусов.',
-    },
-    {
-      id: 'bypass',
-      title: 'Коридор В: Дальний окружной объезд без заезда к ТПУ',
-      time: '18 мин',
-      coverage: 'Без пересадки на вокзал',
-      safety: 'Средняя',
-      optimal: false,
-      why: 'Пассажиры не смогут удобно пересаживаться на междугородний транспорт и в колледж.',
-    },
-  ];
+  const routes: UrbanRouteOpt[] = isBeg
+    ? [
+        {
+          id: 'direct',
+          title: 'Вариант А: Узкий проезд через жилой двор',
+          time: '10 мин',
+          coverage: 'Без остановки у ТПУ',
+          safety: 'Низкая (рядом детская площадка)',
+          optimal: false,
+          why: 'Транзитный поток через жилой двор небезопасен для пешеходов и не связывает вокзал.',
+        },
+        {
+          id: 'transit',
+          title: 'Вариант Б: Главный проспект с полосой автобусов (Жилой массив → Колледж → Мост)',
+          time: '7 мин',
+          coverage: '100% ключевых точек',
+          safety: 'Высокая (выделенная полоса ОТ)',
+          optimal: true,
+          why: 'Выделенный коридор безопасно соединяет жилой район, колледж и выезд на мост без пробок.',
+        },
+      ]
+    : isExp
+      ? [
+          {
+            id: 'direct',
+            title: 'Коридор А: Сквозной проезд через исторический квартал',
+            time: '11 мин',
+            coverage: '2 из 4 узлов (без ж/д станции)',
+            safety: 'Низкая (узкие дворы)',
+            optimal: false,
+            why: 'Историческая застройка не позволяет расширить проезжую часть, а ж/д станция остаётся отрезанной.',
+          },
+          {
+            id: 'bypass',
+            title: 'Коридор Б: Внешний обход без заезда к колледжу',
+            time: '15 мин',
+            coverage: 'Нет остановки у Колледжа РАДК',
+            safety: 'Средняя',
+            optimal: false,
+            why: 'Студентам придётся идти 1.4 км пешком — маршрут не решает задачу доступности колледжа.',
+          },
+          {
+            id: 'transit',
+            title: 'Коридор В: Скоростной BRT-коридор (Микрорайон → Колледж → ТПУ/ЖД → Мост)',
+            time: '6.5 мин',
+            coverage: '100% (4 из 4 узлов + пересадка на электричку)',
+            safety: 'Высокая (обособленная полоса ОТ)',
+            optimal: true,
+            why: 'Обособленный BRT-коридор связывает новый микрорайон, колледж, ж/д станцию и мост без пробок и сноса скверов.',
+          },
+        ]
+      : [
+          {
+            id: 'direct',
+            title: 'Коридор А: Через плотный жилой двор напрямую',
+            time: '9 мин',
+            coverage: '1 из 3 остановок',
+            safety: 'Низкая (снос сквера)',
+            optimal: false,
+            why: 'Прямая пробивка через дворы разрушает зелёную зону и не охватывает ТПУ.',
+          },
+          {
+            id: 'transit',
+            title: 'Коридор Б: Проспект с выделенной полосой ОТ (Жилой массив → Колледж → ТПУ → Мост)',
+            time: '7 мин',
+            coverage: '100% объектов города',
+            safety: 'Высокая (раздельные потоки)',
+            optimal: true,
+            why: 'Коридор Б соединяет все ключевые городские объекты кратчайшим безопасным путём с приоритетом автобусов.',
+          },
+          {
+            id: 'bypass',
+            title: 'Коридор В: Дальний окружной объезд без заезда к ТПУ',
+            time: '18 мин',
+            coverage: 'Без пересадки на вокзал',
+            safety: 'Средняя',
+            optimal: false,
+            why: 'Пассажиры не смогут удобно пересаживаться на междугородний транспорт и в колледж.',
+          },
+        ];
 
   let picked: 'direct' | 'transit' | 'bypass' = 'direct';
   let done = false;
@@ -256,7 +331,9 @@ function urbanTask2(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'выберите городской маршрут, соединяющий Жилой массив, Колледж РАДК, ТПУ и выезд на магистраль (линия сразу обновляется в 3D).'
+      isExp
+        ? 'выберите скоростной коридор, объединяющий новый микрорайон, Колледж РАДК, ж/д станцию/ТПУ и выезд на мост.'
+        : 'выберите городской маршрут, соединяющий Жилой массив, Колледж РАДК, ТПУ и выезд на магистраль (линия сразу обновляется в 3D).'
     );
 
     const list = document.createElement('div');
@@ -332,11 +409,25 @@ function urbanTask2(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 2 ИЗ 5 • МАРШРУТ ГОРОДА',
-        'Соедини ключевые городские объекты',
-        'Выберите транспортный коридор, который объединяет жилой район, колледж, ТПУ и выход на мост.'
+        isBeg
+          ? 'Выбери безопасный маршрут к колледжу'
+          : isExp
+            ? 'Спроектируй BRT-коридор с ж/д узлом'
+            : 'Соедини ключевые городские объекты',
+        isBeg
+          ? 'Сравните 2 маршрута и выберите безопасный коридор с полосой автобусов для связи жилого массива, колледжа и моста.'
+          : isExp
+            ? 'Выберите оптимальный транспортный коридор для нового микрорайона, колледжа, ж/д станции и моста.'
+            : 'Выберите транспортный коридор, который объединяет жилой район, колледж, ТПУ и выход на мост.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Коридор Б охватывает 100% объектов за 7 минут и разделяет потоки без сноса сквера.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Вариант Б (главный проспект с полосой автобусов) безопаснее и связывает все ключевые точки за 7 минут.'
+          : isExp
+            ? 'Коридор В (скоростной BRT) охватывает все 4 узла (включая ж/д станцию) за 6.5 мин без сноса кварталов.'
+            : 'Коридор Б охватывает 100% объектов за 7 минут и разделяет потоки без сноса сквера.'
+      );
       ctx.showMentor('Посмотрите на 3D-макет города — зелёная линия показывает удобную связку с остановками и ТПУ.');
       render();
     },
@@ -351,16 +442,20 @@ function urbanTask2(ctx: TaskContext): TaskController {
 }
 
 // ============================================================================
-// ЗАДАНИЕ 3: «Проектирование участка городской дорожной инфраструктуры» (Профиль 22 м)
+// ЗАДАНИЕ 3: «Проектирование участка городской дорожной инфраструктуры»
 // ============================================================================
 function urbanTask3(ctx: TaskContext): TaskController {
-  // Total street right-of-way width = 22 м (must balance lanes, bus lane, sidewalks, bike lane, drainage)
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   let busLane = false;
-  let bikeLane = false;
+  let bikeLane = isBeg; // Beginner focuses on 3 core items
   let wideSidewalks = false;
   let stormDrain = false;
-  let carLanesWidth = 10; // target 7..8 m so all urban elements fit inside 22 m!
+  let carLanesWidth = 10;
   let done = false;
+
+  const limit = isExp ? 20.5 : isBeg ? 24.0 : 22.0;
 
   const getTotalWidth = () =>
     carLanesWidth + (busLane ? 3.5 : 0) + (bikeLane ? 2.5 : 0) + (wideSidewalks ? 6.0 : 3.0) + (stormDrain ? 1.0 : 0);
@@ -379,13 +474,14 @@ function urbanTask3(ctx: TaskContext): TaskController {
     ctx.container.innerHTML = '';
     ctx.actionsEl.innerHTML = '';
     const total = getTotalWidth();
-    const limit = ctx.difficulty === 'expert' ? 21.5 : 22.0;
     const fits = total <= limit;
     const allEnabled = busLane && bikeLane && wideSidewalks && stormDrain;
 
     appendModelNote(
       ctx.container,
-      `уложите все городские элементы инфраструктуры в «красные линии» улицы шириной ${limit} м: сузьте автополосы с запасом и включите элементы города.`
+      isExp
+        ? `исторический центр — узкий коридор ${limit} м! Сузьте автополосы до 6.5–7.5 м и вместите все 4 элемента городской среды.`
+        : `уложите все городские элементы инфраструктуры в «красные линии» улицы шириной ${limit} м.`
     );
 
     const bar = document.createElement('div');
@@ -393,7 +489,7 @@ function urbanTask3(ctx: TaskContext): TaskController {
     bar.innerHTML = `
       <div class="choice-meta">
         <span class="tag-pill ${fits ? 'green' : 'red'}">Ширина профиля: ${total.toFixed(1)} / ${limit} м</span>
-        <span class="tag-pill ${allEnabled ? 'green' : 'amber'}">${allEnabled ? 'Полная инфраструктура ✓' : 'Включите все 4 элемента'}</span>
+        <span class="tag-pill ${allEnabled ? 'green' : 'amber'}">${allEnabled ? 'Полная инфраструктура ✓' : 'Включите все элементы'}</span>
       </div>
       <div class="gauge-bar"><div class="gauge-fill" style="width:${Math.min(100, (total / limit) * 100)}%;background:${fits ? '#10b981' : '#f43f5e'}"></div></div>
     `;
@@ -402,7 +498,7 @@ function urbanTask3(ctx: TaskContext): TaskController {
     const sliderBox = document.createElement('div');
     sliderBox.className = 'slider-row';
     sliderBox.innerHTML = `
-      <div class="slider-top"><span>Ширина автополос (2 полосы по 3.5 м = 7 м):</span><span class="slider-val-label">${carLanesWidth.toFixed(1)} м</span></div>
+      <div class="slider-top"><span>Ширина автополос (${isExp ? 'цель 6.5–7.5 м' : '2 полосы = 7–8 м'}):</span><span class="slider-val-label">${carLanesWidth.toFixed(1)} м</span></div>
       <input id="urb-car-w" type="range" min="6.5" max="11" step="0.5" value="${carLanesWidth}" ${done ? 'disabled' : ''} />
     `;
     sliderBox.querySelector<HTMLInputElement>('#urb-car-w')!.addEventListener('input', (e) => {
@@ -411,12 +507,13 @@ function urbanTask3(ctx: TaskContext): TaskController {
     });
     ctx.container.appendChild(sliderBox);
 
-    const toggles = [
+    const allToggles = [
       { id: 'bus', label: '🚌 Выделенная полоса ОТ (3.5 м)', active: busLane, toggle: () => (busLane = !busLane) },
       { id: 'bike', label: '🚲 Велодорожка вдоль улицы (2.5 м)', active: bikeLane, toggle: () => (bikeLane = !bikeLane) },
       { id: 'walk', label: '🚶 Широкие тротуары с тактильной плиткой (6.0 м)', active: wideSidewalks, toggle: () => (wideSidewalks = !wideSidewalks) },
       { id: 'drain', label: '🌧️ Ливневая канализация с дождеприёмниками (1.0 м)', active: stormDrain, toggle: () => (stormDrain = !stormDrain) },
     ];
+    const toggles = isBeg ? allToggles.filter((t) => t.id !== 'bike') : allToggles;
 
     const grid = document.createElement('div');
     grid.className = 'choice-list';
@@ -448,13 +545,13 @@ function urbanTask3(ctx: TaskContext): TaskController {
           ctx.applyDelta({ quality: 10, reliability: 8 }, 100 + bonus);
           ctx.setSiteStatus({
             stageTitle: 'Городской профиль спроектирован!',
-            message: 'В 3D появились широкие тротуары, зелёная велодорожка и выделенная полоса ОТ.',
+            message: 'В 3D появились широкие тротуары, велодорожка и выделенная полоса ОТ.',
             tone: 'ok',
           });
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Улица уложилась в ${total.toFixed(1)} м из ${limit} м (+${100 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: 'Оптимальная ширина автополос (7.0–8.0 м) успокаивает скорость в городе и освобождает место под тротуары, велодорожку и автобусную полосу.',
+            why: 'Оптимальная ширина автополос успокаивает скорость в городе и освобождает место под тротуары, велодорожку и автобусную полосу.',
             practice: 'Современное проектирование городских улиц ориентировано на баланс всех участников движения, а не только личных авто.',
           });
           render();
@@ -463,7 +560,7 @@ function urbanTask3(ctx: TaskContext): TaskController {
           ctx.applyDelta({ quality: scaledMetricPenalty(ctx, -3) }, -scaledPenalty(ctx, 10));
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
-            summary: !allEnabled ? 'Включите все 4 элемента городской среды.' : `Превышена ширина коридора (${total.toFixed(1)} м > ${limit} м) — уменьшите ширину автополос!`,
+            summary: !allEnabled ? 'Включите все элементы городской среды.' : `Превышена ширина коридора (${total.toFixed(1)} м > ${limit} м) — уменьшите ширину автополос!`,
             why: 'В плотной городской застройке ширина между фасадами зданий строго ограничена.',
             practice: 'Сужение автополос до 3.25–3.5 м повышает безопасность пешеходов и вмещает велодорожку.',
           });
@@ -483,16 +580,20 @@ function urbanTask3(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 3 ИЗ 5 • ПРОФИЛЬ ГОРОДСКОЙ УЛИЦЫ',
-        'Спроектируй городскую инфраструктуру',
-        'Впишите полосу общественного транспорта, тротуары, велодорожку и ливнёвку в габарит улицы.'
+        isBeg ? 'Спроектируй широкий проспект (24 м)' : isExp ? 'Стеснённый профиль центра (20.5 м)' : 'Спроектируй городскую инфраструктуру',
+        `Впишите элементы городской среды в «красные линии» улицы шириной ${limit} м.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Уменьшите ширину автополос до 7.0–8.0 м и включите все 4 элемента (итого 20–21 м).');
+      ctx.registerHint(() =>
+        isExp
+          ? 'Уменьшите ширину автополос до 6.5–7.5 м и включите все 4 элемента (итого 19.5–20.5 м).'
+          : 'Уменьшите ширину автополос до 7.0–8.0 м и включите все элементы инфраструктуры.'
+      );
       ctx.showMentor('Посмотрите на 3D-улицу слева: каждый добавленный элемент сразу появляется на проспекте!');
       render();
     },
     forceComplete: () => {
-      carLanesWidth = 7.5;
+      carLanesWidth = 7.0;
       busLane = true;
       bikeLane = true;
       wideSidewalks = true;
@@ -509,54 +610,73 @@ function urbanTask3(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 4: «Размещение элементов организации движения (ОДД)» (Drag-and-drop -> 3D)
 // ============================================================================
 function urbanTask4(ctx: TaskContext): TaskController {
-  const items: (DndItemDef & { key: 'lights' | 'crosswalk' | 'busstop' | 'signs'; why: string })[] = [
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const allItems: (DndItemDef & { key: 'lights' | 'crosswalk' | 'busstop' | 'signs'; why: string })[] = [
     {
       id: 'odd_lights',
       key: 'lights',
-      label: 'Светофорный объект (Т.1 / П.1)',
+      label: isExp ? 'Контроллер Т.1/П.1 с обратным отсчётом' : 'Светофорный объект (Т.1 / П.1)',
       icon: '🚦',
-      sub: 'На 4 углах перекрёстка',
+      sub: isExp ? 'Адаптивное пофазное управление' : 'На 4 углах перекрёстка',
       color: '#10b981',
       why: 'Светофоры разделяют конфликтующие потоки автомобилей и пешеходов во времени.',
     },
     {
       id: 'odd_cross',
       key: 'crosswalk',
-      label: 'Пешеходный переход «Зебра»',
+      label: isExp ? 'Приподнятый переход 1.14.1 с островком' : 'Пешеходный переход «Зебра»',
       icon: '🚸',
-      sub: 'С островком и тактильной плиткой',
+      sub: isExp ? 'Термопластик + тактильная плитка' : 'С островком и тактильной плиткой',
       color: '#f8fafc',
       why: 'Контрастная разметка 1.14.1 предупреждает водителей о выходе пешеходов.',
     },
     {
       id: 'odd_bus',
       key: 'busstop',
-      label: 'Павильон остановки с заездным карманом',
+      label: isExp ? 'Остановочный карман BRT с навигацией' : 'Павильон остановки с заездным карманом',
       icon: '🚏',
-      sub: 'У входа в Колледж РАДК',
+      sub: isExp ? 'Выделенная полоса у ТПУ и РАДК' : 'У входа в Колледж РАДК',
       color: '#38bdf8',
       why: 'Заездной карман позволяет автобусу высаживать пассажиров, не блокируя полосу движения.',
     },
     {
       id: 'odd_signs',
       key: 'signs',
-      label: 'Знаки приоритета и ограничение 40 км/ч',
+      label: isExp ? 'Комплекс знаков 5.19 / 3.24 (40 км/ч)' : 'Знаки приоритета и ограничение 40 км/ч',
       icon: '⛔',
-      sub: 'Перед перекрёстком и переходом',
+      sub: isExp ? 'Флуоресцентный фон ГОСТ Р 52289' : 'Перед перекрёстком и переходом',
       color: '#f59e0b',
       why: 'Дорожные знаки дублируют режим движения и видны при снеге и дожде.',
     },
   ];
 
-  const slots = [
-    { slotId: 'os_1', acceptItemId: 'odd_lights', label: 'Точка 1: Центр перекрёстка (регулирование фаз)' },
-    { slotId: 'os_2', acceptItemId: 'odd_cross', label: 'Точка 2: Подходы к перекрёстку (пешеходы)' },
-    { slotId: 'os_3', acceptItemId: 'odd_bus', label: 'Точка 3: Выделенная полоса у колледжа' },
-    { slotId: 'os_4', acceptItemId: 'odd_signs', label: 'Точка 4: Стойки до перекрёстка (информирование)' },
-  ];
+  const items = isBeg ? allItems.slice(0, 3) : allItems;
+  const totalCount = items.length;
+
+  const slots = isBeg
+    ? [
+        { slotId: 'os_1', acceptItemId: 'odd_lights', label: 'Точка 1: Центр перекрёстка (светофоры)' },
+        { slotId: 'os_2', acceptItemId: 'odd_cross', label: 'Точка 2: Подходы к перекрёстку (пешеходы)' },
+        { slotId: 'os_3', acceptItemId: 'odd_bus', label: 'Точка 3: Выделенная полоса у колледжа (остановка)' },
+      ]
+    : isExp
+      ? [
+          { slotId: 'os_1', acceptItemId: 'odd_lights', label: 'Конфликтная точка: Временное разделение потоков' },
+          { slotId: 'os_2', acceptItemId: 'odd_cross', label: 'Створ перекрёстка: Защита пешеходного маршрута' },
+          { slotId: 'os_3', acceptItemId: 'odd_bus', label: 'Зона посадки у ТПУ: Безопасный заезд автобусов' },
+          { slotId: 'os_4', acceptItemId: 'odd_signs', label: 'Подход 50 м до узла: Заблаговременное информирование' },
+        ]
+      : [
+          { slotId: 'os_1', acceptItemId: 'odd_lights', label: 'Точка 1: Центр перекрёстка (регулирование фаз)' },
+          { slotId: 'os_2', acceptItemId: 'odd_cross', label: 'Точка 2: Подходы к перекрёстку (пешеходы)' },
+          { slotId: 'os_3', acceptItemId: 'odd_bus', label: 'Точка 3: Выделенная полоса у колледжа' },
+          { slotId: 'os_4', acceptItemId: 'odd_signs', label: 'Точка 4: Стойки до перекрёстка (информирование)' },
+        ];
 
   const placedIds = new Set<string>();
-  const scrambled = [items[2], items[0], items[3], items[1]];
+  const scrambled = isBeg ? [items[2], items[0], items[1]] : [items[2], items[0], items[3], items[1]];
   let selectedItemId: string | null = null;
   let cleanupDnd: (() => void) | null = null;
 
@@ -569,7 +689,7 @@ function urbanTask4(ctx: TaskContext): TaskController {
       showTrafficLights: placedIds.has('odd_lights'),
       showCrosswalk: placedIds.has('odd_cross'),
       showBusStop: placedIds.has('odd_bus'),
-      showSigns: placedIds.has('odd_signs'),
+      showSigns: isBeg ? true : placedIds.has('odd_signs'),
     });
   };
 
@@ -594,17 +714,18 @@ function urbanTask4(ctx: TaskContext): TaskController {
 
     placedIds.add(itemId);
     selectedItemId = null;
-    const allDone = placedIds.size === 4;
+    const allDone = placedIds.size === totalCount;
     sync3D();
     ctx.world.spawnBurst(-22, 1.5, 0, 0xfbbf24);
     ctx.audio.play(allDone ? 'success' : 'place');
     const bonus = allDone && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-    ctx.applyDelta({ reliability: 4, quality: 3 }, 25 + bonus);
+    const basePts = isBeg ? 33 : 25;
+    ctx.applyDelta({ reliability: 4, quality: 3 }, basePts + bonus);
     setEduFeedback(ctx.feedbackEl, {
       type: 'ok',
       summary: allDone
-        ? `Все элементы ОДД установлены на 3D-перекрёстке (+${25 + bonus} очков)!`
-        : `Установлено: «${it.label}» (+25 очков).`,
+        ? `Все элементы ОДД установлены на 3D-перекрёстке (+${basePts + bonus} очков)!`
+        : `Установлено: «${it.label}» (+${basePts} очков).`,
       why: it.why,
       practice: 'Комплексное обустройство ОДД снижает аварийность на перекрёстках в разы.',
     });
@@ -637,10 +758,10 @@ function urbanTask4(ctx: TaskContext): TaskController {
       },
       onDropAttempt: handleDrop,
       verticalSlots: true,
-      slotsLabel: 'Зоны установки элементов организации движения (ОДД):',
+      slotsLabel: isExp ? 'Схема ОДД узла по ГОСТ Р 52289 (подберите по назначению):' : 'Зоны установки элементов организации движения (ОДД):',
     });
 
-    if (placedIds.size === 4) {
+    if (placedIds.size === totalCount) {
       addActionButton(ctx.actionsEl, 'ДАЛЕЕ: ПРОВЕРКА СХЕМЫ ДВИЖЕНИЯ →', 'btn-primary', () => {
         ctx.audio.play('click');
         ctx.onTaskComplete();
@@ -654,11 +775,23 @@ function urbanTask4(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 4 ИЗ 5 • ОРГАНИЗАЦИЯ ДВИЖЕНИЯ',
-        'Размести элементы безопасности и ОДД',
-        'Установите светофоры, зебру, остановочный павильон и дорожные знаки на городском перекрёстке.'
+        isBeg
+          ? 'Обустрой перекрёсток (3 элемента)'
+          : isExp
+            ? 'Комплексная схема ОДД у ТПУ (ГОСТ Р 52289)'
+            : 'Размести элементы безопасности и ОДД',
+        isBeg
+          ? 'Установите 3 базовых элемента безопасности (светофоры, зебру и остановку) на перекрёстке у колледжа.'
+          : isExp
+            ? 'Без подсказок номеров точек разместите 4 элемента ОДД в соответствии с их инженерной функцией по ГОСТ Р 52289.'
+            : 'Установите светофоры, зебру, остановочный павильон и дорожные знаки на городском перекрёстке.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Точка 1 → Светофоры; Точка 2 → Зебра; Точка 3 → Павильон остановки; Точка 4 → Дорожные знаки.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Точка 1 → Светофоры; Точка 2 → Зебра; Точка 3 → Павильон остановки.'
+          : 'Конфликтная точка → Светофоры; Створ перекрёстка → Зебра; Зона посадки → Остановка; Подход 50 м → Знаки.'
+      );
       ctx.showMentor('Обустройте перекрёсток по стандарту — каждый объект сразу появится в 3D!');
       render();
     },
@@ -678,20 +811,35 @@ function urbanTask4(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 5: «Проверка работоспособности транспортной схемы» (Симулятор фаз светофора)
 // ============================================================================
 function urbanTask5(ctx: TaskContext): TaskController {
-  let greenMain = 20; // optimal 32..42 s
-  let greenCross = 30; // optimal 18..24 s
-  let greenPed = 8; // optimal 14..20 s
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const mainMin = isBeg ? 28 : isExp ? 38 : 32;
+  const mainMax = isBeg ? 44 : isExp ? 44 : 42;
+  const crossMin = isBeg ? 16 : isExp ? 14 : 18;
+  const crossMax = isBeg ? 26 : isExp ? 18 : 24;
+  const pedMin = isExp ? 18 : 14;
+  const pedMax = isBeg ? 22 : isExp ? 22 : 20;
+  const maxDelay = isBeg ? 24 : isExp ? 18 : 20;
+  const maxCycle = isExp ? 82 : 95;
+
+  let greenMain = 20;
+  let greenCross = 30;
+  let greenPed = 8;
   let simTested = false;
   let passed = false;
 
   const computeStats = () => {
     const cycle = greenMain + greenCross + greenPed;
-    const mainOk = greenMain >= 32 && greenMain <= 42;
-    const crossOk = greenCross >= 18 && greenCross <= 24;
-    const pedOk = greenPed >= 14 && greenPed <= 20;
-    const delaySec = Math.round(14 + Math.abs(greenMain - 36) * 0.9 + Math.abs(greenCross - 20) * 0.8);
-    const pedSafe = greenPed >= 14;
-    return { cycle, mainOk, crossOk, pedOk, delaySec, pedSafe, allOk: mainOk && crossOk && pedOk };
+    const mainOk = greenMain >= mainMin && greenMain <= mainMax;
+    const crossOk = greenCross >= crossMin && greenCross <= crossMax;
+    const pedOk = greenPed >= pedMin && greenPed <= pedMax;
+    const cycleOk = cycle <= maxCycle;
+    const optMain = Math.round((mainMin + mainMax) / 2);
+    const optCross = Math.round((crossMin + crossMax) / 2);
+    const delaySec = Math.round(13 + Math.abs(greenMain - optMain) * 0.9 + Math.abs(greenCross - optCross) * 0.8);
+    const pedSafe = greenPed >= pedMin;
+    return { cycle, mainOk, crossOk, pedOk, cycleOk, delaySec, pedSafe, allOk: mainOk && crossOk && pedOk && cycleOk && delaySec <= maxDelay };
   };
 
   const render = () => {
@@ -701,7 +849,9 @@ function urbanTask5(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'настройте длительность трёх фаз светофорного цикла, чтобы устранить затор на проспекте и дать пешеходам безопасные ≥14 сек.'
+      isExp
+        ? `утренний пик у школы и колледжа: настройте фазы так, чтобы уложиться в цикл ≤ ${maxCycle} с, задержку ≤ ${maxDelay} с и дать пешеходам ≥ ${pedMin} с.`
+        : `настройте длительность трёх фаз светофорного цикла, чтобы устранить затор на проспекте и дать пешеходам безопасные ≥ ${pedMin} сек.`
     );
 
     const panel = document.createElement('div');
@@ -709,21 +859,21 @@ function urbanTask5(ctx: TaskContext): TaskController {
     panel.innerHTML = `
       <div class="lab-readout">
         <div class="choice-meta">
-          <span class="tag-pill ${st.delaySec <= 20 ? 'green' : 'red'}">Средняя задержка: ${st.delaySec} сек (норма ≤ 20 сек)</span>
-          <span class="tag-pill ${st.pedSafe ? 'green' : 'red'}">Пешеходная фаза: ${st.pedSafe ? 'Безопасно ✓' : 'Опасно мало!'}</span>
-          <span class="tag-pill">Цикл: ${st.cycle} с</span>
+          <span class="tag-pill ${st.delaySec <= maxDelay ? 'green' : 'red'}">Средняя задержка: ${st.delaySec} сек (норма ≤ ${maxDelay} сек)</span>
+          <span class="tag-pill ${st.pedSafe ? 'green' : 'red'}">Пешеходная фаза: ${st.pedSafe ? 'Безопасно ✓' : `Нужно ≥ ${pedMin} с!`}</span>
+          <span class="tag-pill ${st.cycleOk ? '' : 'red'}">Цикл: ${st.cycle} с${isExp ? ` (≤ ${maxCycle})` : ''}</span>
         </div>
       </div>
       <div class="slider-row">
-        <div class="slider-top"><span>Фаза 1: Главный проспект + ОТ (норма 32–42 с):</span><span class="slider-val-label">${greenMain} с</span></div>
+        <div class="slider-top"><span>Фаза 1: Главный проспект + ОТ (норма ${mainMin}–${mainMax} с):</span><span class="slider-val-label">${greenMain} с</span></div>
         <input id="u-ph1" type="range" min="15" max="50" step="1" value="${greenMain}" ${passed ? 'disabled' : ''} />
       </div>
       <div class="slider-row">
-        <div class="slider-top"><span>Фаза 2: Поперечная улица (норма 18–24 с):</span><span class="slider-val-label">${greenCross} с</span></div>
+        <div class="slider-top"><span>Фаза 2: Поперечная улица (норма ${crossMin}–${crossMax} с):</span><span class="slider-val-label">${greenCross} с</span></div>
         <input id="u-ph2" type="range" min="10" max="40" step="1" value="${greenCross}" ${passed ? 'disabled' : ''} />
       </div>
       <div class="slider-row">
-        <div class="slider-top"><span>Фаза 3: Выделенная пешеходная (норма 14–20 с):</span><span class="slider-val-label">${greenPed} с</span></div>
+        <div class="slider-top"><span>Фаза 3: Выделенная пешеходная (норма ${pedMin}–${pedMax} с):</span><span class="slider-val-label">${greenPed} с</span></div>
         <input id="u-ph3" type="range" min="6" max="28" step="1" value="${greenPed}" ${passed ? 'disabled' : ''} />
       </div>
     `;
@@ -773,7 +923,7 @@ function urbanTask5(ctx: TaskContext): TaskController {
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Схема прошла проверку на пропускную способность (+${110 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: `Цикл ${cur.cycle} с (главная ${greenMain} с / поперечная ${greenCross} с / пешеходы ${greenPed} с) держит задержку ${cur.delaySec} сек ≤ 20 сек.`,
+            why: `Цикл ${cur.cycle} с (главная ${greenMain} с / поперечная ${greenCross} с / пешеходы ${greenPed} с) держит задержку ${cur.delaySec} сек ≤ ${maxDelay} сек.`,
             practice: 'Перед открытием городской улицы инженеры тестируют светофорное регулирование и пофазный разъезд.',
           });
           ctx.showMentor('Поток пошёл свободно и безопасно! Городские пути сообщения готовы к работе.');
@@ -783,8 +933,8 @@ function urbanTask5(ctx: TaskContext): TaskController {
           ctx.applyDelta({ schedule: scaledMetricPenalty(ctx, -3) }, -scaledPenalty(ctx, 10));
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
-            summary: `Схема даёт сбой: задержка ${cur.delaySec} с или короткая пешеходная фаза.`,
-            why: 'Выведите главный проспект в диапазон 32–42 с, поперечную улицу в 18–24 с, а пешеходов в 14–20 с.',
+            summary: `Схема даёт сбой: задержка ${cur.delaySec} с, цикл ${cur.cycle} с или короткая пешеходная фаза.`,
+            why: `Выведите главный проспект в ${mainMin}–${mainMax} с, поперечную улицу в ${crossMin}–${crossMax} с, пешеходов в ${pedMin}–${pedMax} с${isExp ? ` (цикл ≤ ${maxCycle} с)` : ''}.`,
             practice: 'Несбалансированный цикл создаёт хвосты пробок до соседних перекрёстков.',
           });
         }
@@ -814,18 +964,18 @@ function urbanTask5(ctx: TaskContext): TaskController {
       ctx.world.setTrafficEnabled(true);
       ctx.setHeader(
         'ЗАДАНИЕ 5 ИЗ 5 • ПРОВЕРКА СХЕМЫ',
-        'Проверь работу транспортной схемы',
+        isBeg ? 'Настрой светофор (дневной режим)' : isExp ? 'Режим утреннего пика и школьного перехода' : 'Проверь работу транспортной схемы',
         'Настройте длительность фаз светофора на перекрёстке и запустите 3D-проверку пропускной способности.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Установите: Фаза 1 = 36 с, Фаза 2 = 20 с, Фаза 3 = 16 с и нажмите «Запустить симуляцию».');
+      ctx.registerHint(() => `Установите: Фаза 1 = ${Math.round((mainMin + mainMax) / 2)} с, Фаза 2 = ${Math.round((crossMin + crossMax) / 2)} с, Фаза 3 = ${Math.round((pedMin + pedMax) / 2)} с и нажмите «Запустить симуляцию».`);
       ctx.showMentor('Посмотрите, как ожили светофоры и транспорт в 3D — настройте цикл без пробок!');
       render();
     },
     forceComplete: () => {
-      greenMain = 36;
-      greenCross = 20;
-      greenPed = 16;
+      greenMain = Math.round((mainMin + mainMax) / 2);
+      greenCross = Math.round((crossMin + crossMax) / 2);
+      greenPed = Math.round((pedMin + pedMax) / 2);
       passed = true;
       ctx.applyDelta({ schedule: 12, reliability: 12 }, 110);
       ctx.onTaskComplete();

@@ -17,54 +17,73 @@ import {
 // ЗАДАНИЕ 1: «Выбор подходящей машины для операции» (Drag-and-drop -> 3D)
 // ============================================================================
 function machineryTask1(ctx: TaskContext): TaskController {
-  const machines: (DndItemDef & { machineKey: 'excavator' | 'roller' | 'paver' | 'truck'; why: string })[] = [
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const allMachines: (DndItemDef & { machineKey: 'excavator' | 'roller' | 'paver' | 'truck'; why: string })[] = [
     {
       id: 'm_excavator',
       machineKey: 'excavator',
-      label: 'Гусеничный экскаватор',
+      label: isExp ? 'Гусеничный экскаватор 25 т' : 'Гусеничный экскаватор',
       icon: '🚜',
-      sub: 'Ковш 1.2 м³, выемка грунта',
+      sub: isExp ? 'Ковш 1.5 м³, усилие 165 кН' : 'Ковш 1.2 м³, выемка грунта',
       color: '#f59e0b',
       why: 'Экскаватор разрабатывает котлован под устои и выемку грунта с высокой точностью профиля.',
     },
     {
       id: 'm_truck',
       machineKey: 'truck',
-      label: 'Карьерный самосвал',
+      label: isExp ? 'Самосвал 8×4 (25 т)' : 'Карьерный самосвал',
       icon: '🚛',
-      sub: 'Доставка и выгрузка щебня',
+      sub: isExp ? 'Плечо возки 14 км с карьера' : 'Доставка и выгрузка щебня',
       color: '#ea580c',
       why: 'Самосвал обеспечивает бесперебойный подвоз щебня, песка и отвоз лишнего грунта.',
     },
     {
       id: 'm_paver',
       machineKey: 'paver',
-      label: 'Асфальтоукладчик',
+      label: isExp ? 'Укладчик с подогревом плиты' : 'Асфальтоукладчик',
       icon: '🛣️',
-      sub: 'Распределение смеси ЩМА',
+      sub: isExp ? 'Ширина 7.5 м, смесь ЩМА-20' : 'Распределение смеси ЩМА',
       color: '#38bdf8',
       why: 'Асфальтоукладчик укладывает горячую смесь равномерной толщиной по нивелировочным датчикам.',
     },
     {
       id: 'm_roller',
       machineKey: 'roller',
-      label: 'Вибрационный каток',
+      label: isExp ? 'Тандемный виброкаток 12 т' : 'Вибрационный каток',
       icon: '🛞',
-      sub: 'Уплотнение до К=0.98',
+      sub: isExp ? 'Двухвальцовый, К ≥ 0.99' : 'Уплотнение до К=0.98',
       color: '#10b981',
       why: 'Гладковальцовый виброкаток уплотняет слои дорожной одежды до проектной плотности.',
     },
   ];
 
-  const slots = [
-    { slotId: 'op_1', acceptItemId: 'm_excavator', label: 'Операция 1: Разработка котлована под опору' },
-    { slotId: 'op_2', acceptItemId: 'm_truck', label: 'Операция 2: Подвоз щебня и вывоз грунта' },
-    { slotId: 'op_3', acceptItemId: 'm_paver', label: 'Операция 3: Укладка горячего асфальтобетона' },
-    { slotId: 'op_4', acceptItemId: 'm_roller', label: 'Операция 4: Финишное уплотнение покрытия' },
-  ];
+  const machines = isBeg ? [allMachines[0], allMachines[2], allMachines[3]] : allMachines;
+  const totalCount = machines.length;
+
+  const slots = isBeg
+    ? [
+        { slotId: 'op_1', acceptItemId: 'm_excavator', label: 'Этап 1: Разработка котлована под опору' },
+        { slotId: 'op_3', acceptItemId: 'm_paver', label: 'Этап 2: Укладка горячего асфальтобетона' },
+        { slotId: 'op_4', acceptItemId: 'm_roller', label: 'Этап 3: Финишное уплотнение покрытия' },
+      ]
+    : isExp
+      ? [
+          { slotId: 'op_1', acceptItemId: 'm_excavator', label: 'Выемка 180 м³/смену в плотном суглинке' },
+          { slotId: 'op_2', acceptItemId: 'm_truck', label: 'Транспортное плечо 14 км (подвоз ЩПС)' },
+          { slotId: 'op_3', acceptItemId: 'm_paver', label: 'Распределение ЩМА-20 полосой 7.5 м при 150 °C' },
+          { slotId: 'op_4', acceptItemId: 'm_roller', label: 'Доведение плотности верхнего слоя до К=0.99' },
+        ]
+      : [
+          { slotId: 'op_1', acceptItemId: 'm_excavator', label: 'Операция 1: Разработка котлована под опору' },
+          { slotId: 'op_2', acceptItemId: 'm_truck', label: 'Операция 2: Подвоз щебня и вывоз грунта' },
+          { slotId: 'op_3', acceptItemId: 'm_paver', label: 'Операция 3: Укладка горячего асфальтобетона' },
+          { slotId: 'op_4', acceptItemId: 'm_roller', label: 'Операция 4: Финишное уплотнение покрытия' },
+        ];
 
   const placedIds = new Set<string>();
-  const scrambled = [machines[2], machines[0], machines[3], machines[1]];
+  const scrambled = isBeg ? [machines[1], machines[0], machines[2]] : [machines[2], machines[0], machines[3], machines[1]];
   let selectedItemId: string | null = null;
   let cleanupDnd: (() => void) | null = null;
 
@@ -89,7 +108,7 @@ function machineryTask1(ctx: TaskContext): TaskController {
 
     placedIds.add(itemId);
     selectedItemId = null;
-    const allDone = placedIds.size === 4;
+    const allDone = placedIds.size === totalCount;
     ctx.world.setMachineryState({
       visible: true,
       activeMachine: mach.machineKey,
@@ -98,12 +117,13 @@ function machineryTask1(ctx: TaskContext): TaskController {
     ctx.world.spawnBurst(18, 1.0, 0, 0xfbbf24);
     ctx.audio.play(allDone ? 'success' : 'place');
     const bonus = allDone && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-    ctx.applyDelta({ schedule: 4, quality: 3 }, 25 + bonus);
+    const basePts = isBeg ? 33 : 25;
+    ctx.applyDelta({ schedule: 4, quality: 3 }, basePts + bonus);
     setEduFeedback(ctx.feedbackEl, {
       type: 'ok',
       summary: allDone
-        ? `Вся техника распределена по операциям (+${25 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
-        : `Назначена машина: «${mach.label}» (+25 очков).`,
+        ? `Вся техника распределена по операциям (+${basePts + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
+        : `Назначена машина: «${mach.label}» (+${basePts} очков).`,
       why: mach.why,
       practice: 'Правильный подбор машин исключает простои звена и повышает выработку смены.',
     });
@@ -136,10 +156,10 @@ function machineryTask1(ctx: TaskContext): TaskController {
       },
       onDropAttempt: handleDrop,
       verticalSlots: true,
-      slotsLabel: 'Технологические операции смены:',
+      slotsLabel: isExp ? 'Производственные задачи магистрали I категории:' : 'Технологические операции смены:',
     });
 
-    if (placedIds.size === 4) {
+    if (placedIds.size === totalCount) {
       addActionButton(ctx.actionsEl, 'ДАЛЕЕ: ПРЕДПУСКОВАЯ ПОДГОТОВКА →', 'btn-primary', () => {
         ctx.audio.play('click');
         ctx.onTaskComplete();
@@ -158,11 +178,23 @@ function machineryTask1(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('machinery_yard');
       ctx.setHeader(
         'ЗАДАНИЕ 1 ИЗ 5 • ПОДБОР ТЕХНИКИ',
-        'Подбери машину под каждую операцию',
-        'Назначьте экскаватор, самосвал, асфальтоукладчик и виброкаток на соответствующие работы в 3D-парке.'
+        isBeg
+          ? 'Подбери 3 базовые машины под операции'
+          : isExp
+            ? 'Комплектация отряда под нормы I кат.'
+            : 'Подбери машину под каждую операцию',
+        isBeg
+          ? 'Назначьте экскаватор, асфальтоукладчик и виброкаток на 3 основные операции.'
+          : isExp
+            ? 'По техническим параметрам сменного задания укомплектуйте 4 машины дорожного отряда.'
+            : 'Назначьте экскаватор, самосвал, асфальтоукладчик и виброкаток на соответствующие работы в 3D-парке.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Котлован → Экскаватор; подвоз щебня → Самосвал; укладка смеси → Асфальтоукладчик; уплотнение → Виброкаток.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Котлован → Экскаватор; укладка смеси → Асфальтоукладчик; уплотнение → Виброкаток.'
+          : 'Выемка/котлован → Экскаватор; плечо 14 км → Самосвал; распределение ЩМА → Укладчик; уплотнение до К=0.99 → Виброкаток.'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Парк ДСМ • Расстановка по объектам',
         message: 'Техника на базе ждёт наряд-задания на смену.',
@@ -187,28 +219,44 @@ function machineryTask1(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 2: «Предпусковая подготовка техники (ЕТО)»
 // ============================================================================
 function machineryTask2(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const oilTarget = isBeg ? 80 : isExp ? 92 : 85;
+  const barMin = isBeg ? 2.0 : isExp ? 2.3 : 2.2;
+  const barMax = isBeg ? 2.8 : isExp ? 2.5 : 2.6;
+
   interface SubCheck {
     id: string;
     label: string;
     desc: string;
     checked: boolean;
   }
-  const checks: SubCheck[] = [
-    { id: 'oil', label: 'Уровень гидравлического и моторного масла', desc: 'Щуп и смотровое окно в норме (100%)', checked: false },
-    { id: 'tires', label: 'Давление в шинах и состояние вальца', desc: 'Очистка скребков и проверка 2.4 атм', checked: false },
-    { id: 'pins', label: 'Шплинты и пальцы навесного оборудования', desc: 'Отсутствие люфта и подтёков РВД', checked: false },
-    { id: 'brakes', label: 'Стояночный тормоз и проблесковый маяк', desc: 'Тест аварийного останова и сигнала', checked: false },
-  ];
+  const allChecks: SubCheck[] = isExp
+    ? [
+        { id: 'oil', label: 'Гидросистема и фильтр тонкой очистки', desc: 'Проверка чистоты масла и уровня ≥ 92%', checked: false },
+        { id: 'tires', label: 'Калибровка вибровозбудителя и скребков', desc: 'Проверка 2.3–2.5 атм и очистка вальца', checked: false },
+        { id: 'pins', label: 'Рукава высокого давления и термодатчик', desc: 'Отсутствие микротрещин РВД и подтёков', checked: false },
+        { id: 'brakes', label: 'Аварийный тормоз, рабочие фары и маяк', desc: 'Полный допуск к ночной смене на трассе', checked: false },
+      ]
+    : [
+        { id: 'oil', label: 'Уровень гидравлического и моторного масла', desc: `Щуп и смотровое окно в норме (≥ ${oilTarget}%)`, checked: false },
+        { id: 'tires', label: 'Давление в шинах и состояние вальца', desc: `Очистка скребков и проверка ${barMin}–${barMax} атм`, checked: false },
+        { id: 'pins', label: 'Шплинты и пальцы навесного оборудования', desc: 'Отсутствие люфта и подтёков РВД', checked: false },
+        { id: 'brakes', label: 'Стояночный тормоз и проблесковый маяк', desc: 'Тест аварийного останова и сигнала', checked: false },
+      ];
 
-  let oilLevel = 62; // target >= 85
-  let tireBar = 1.6; // target 2.2..2.6
+  const checks: SubCheck[] = isBeg ? allChecks.slice(0, 3) : allChecks;
+
+  let oilLevel = isExp ? 54 : 62;
+  let tireBar = isExp ? 1.5 : 1.6;
   let done = false;
 
   const sync3D = () => {
     ctx.world.setMachineryState({
       visible: true,
       activeMachine: 'roller',
-      checkStates: checks.map((c) => c.checked),
+      checkStates: [0, 1, 2, 3].map((i) => checks[i]?.checked ?? true),
       driveX: 0.45,
       driveZ: 0,
     });
@@ -220,7 +268,7 @@ function machineryTask2(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'выполните все 4 пункта ежедневного техосмотра (ЕТО) и доведите масло (≥85%) и давление (2.2–2.6 атм) до нормы.'
+      `выполните все ${checks.length} пункта ${isExp ? 'расширенного ТО-1' : 'ежедневного техосмотра (ЕТО)'} и доведите масло (≥${oilTarget}%) и давление (${barMin.toFixed(1)}–${barMax.toFixed(1)} атм) до нормы.`
     );
 
     const list = document.createElement('div');
@@ -250,20 +298,20 @@ function machineryTask2(ctx: TaskContext): TaskController {
 
     const gauges = document.createElement('div');
     gauges.className = 'lab-bench';
-    const oilOk = oilLevel >= 85;
-    const barOk = tireBar >= 2.2 && tireBar <= 2.6;
+    const oilOk = oilLevel >= oilTarget;
+    const barOk = tireBar >= barMin && tireBar <= barMax;
     gauges.innerHTML = `
       <div class="slider-row">
         <div class="slider-top">
           <span>Уровень гидромасла:</span>
-          <span class="slider-val-label" style="color:${oilOk ? '#34d399' : '#fbbf24'}">${oilLevel}% (норма ≥ 85%)</span>
+          <span class="slider-val-label" style="color:${oilOk ? '#34d399' : '#fbbf24'}">${oilLevel}% (норма ≥ ${oilTarget}%)</span>
         </div>
         <input id="m-oil-sl" type="range" min="50" max="100" step="1" value="${oilLevel}" ${done ? 'disabled' : ''} />
       </div>
       <div class="slider-row">
         <div class="slider-top">
           <span>Давление в шинах / гидролинии:</span>
-          <span class="slider-val-label" style="color:${barOk ? '#34d399' : '#fbbf24'}">${tireBar.toFixed(1)} атм (2.2–2.6)</span>
+          <span class="slider-val-label" style="color:${barOk ? '#34d399' : '#fbbf24'}">${tireBar.toFixed(1)} атм (${barMin.toFixed(1)}–${barMax.toFixed(1)})</span>
         </div>
         <input id="m-bar-sl" type="range" min="1.4" max="3.0" step="0.1" value="${tireBar}" ${done ? 'disabled' : ''} />
       </div>
@@ -275,23 +323,23 @@ function machineryTask2(ctx: TaskContext): TaskController {
     oilSl.addEventListener('input', () => {
       oilLevel = Number(oilSl.value);
       const lbl = oilSl.previousElementSibling!.querySelector('.slider-val-label') as HTMLElement;
-      const ok = oilLevel >= 85;
-      lbl.textContent = `${oilLevel}% (норма ≥ 85%)`;
+      const ok = oilLevel >= oilTarget;
+      lbl.textContent = `${oilLevel}% (норма ≥ ${oilTarget}%)`;
       lbl.style.color = ok ? '#34d399' : '#fbbf24';
     });
     barSl.addEventListener('input', () => {
       tireBar = Number(barSl.value);
       const lbl = barSl.previousElementSibling!.querySelector('.slider-val-label') as HTMLElement;
-      const ok = tireBar >= 2.2 && tireBar <= 2.6;
-      lbl.textContent = `${tireBar.toFixed(1)} атм (2.2–2.6)`;
+      const ok = tireBar >= barMin && tireBar <= barMax;
+      lbl.textContent = `${tireBar.toFixed(1)} атм (${barMin.toFixed(1)}–${barMax.toFixed(1)})`;
       lbl.style.color = ok ? '#34d399' : '#fbbf24';
     });
 
     if (!done) {
       addActionButton(ctx.actionsEl, 'ДОПУСТИТЬ МАШИНУ К РАБОТЕ', 'btn-primary', () => {
         const allChecked = checks.every((c) => c.checked);
-        const oilNowOk = oilLevel >= 85;
-        const barNowOk = tireBar >= 2.2 && tireBar <= 2.6;
+        const oilNowOk = oilLevel >= oilTarget;
+        const barNowOk = tireBar >= barMin && tireBar <= barMax;
         if (allChecked && oilNowOk && barNowOk) {
           done = true;
           ctx.world.spawnBurst(17.5, 1.0, 0, 0x10b981);
@@ -299,7 +347,7 @@ function machineryTask2(ctx: TaskContext): TaskController {
           const bonus = !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
           ctx.applyDelta({ reliability: 10, quality: 8 }, 100 + bonus);
           ctx.setSiteStatus({
-            stageTitle: 'ЕТО пройдено • Техника допущена!',
+            stageTitle: `${isExp ? 'ТО-1' : 'ЕТО'} пройдено • Техника допущена!`,
             message: 'Уровень жидкостей и давление в норме, тормозная система исправна.',
             tone: 'ok',
           });
@@ -315,7 +363,7 @@ function machineryTask2(ctx: TaskContext): TaskController {
           ctx.applyDelta({ reliability: scaledMetricPenalty(ctx, -3) }, -scaledPenalty(ctx, 10));
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
-            summary: 'Выезд запрещён: проверьте все 4 узла, масло (≥85%) и давление (2.2–2.6 атм).',
+            summary: `Выезд запрещён: проверьте все ${checks.length} узла, масло (≥${oilTarget}%) и давление (${barMin.toFixed(1)}–${barMax.toFixed(1)} атм).`,
             why: 'Запуск машины с сухим гидробаком или спущенной шиной ведёт к аварийному выходу из строя.',
             practice: 'Допуск выписывается только при 100% готовности всех систем безопасности.',
           });
@@ -335,17 +383,21 @@ function machineryTask2(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 2 ИЗ 5 • ПОДГОТОВКА ТЕХНИКИ',
-        'Выполни предпусковую подготовку (ЕТО)',
-        'Осмотрите 4 узла машины вокруг катка и настройте давление и уровень гидромасла перед запуском.'
+        isBeg
+          ? 'Базовый осмотр катка (3 пункта)'
+          : isExp
+            ? 'Расширенное ТО-1 перед ночной сменой'
+            : 'Выполни предпусковую подготовку (ЕТО)',
+        `Осмотрите ${checks.length} узла машины и настройте давление (${barMin.toFixed(1)}–${barMax.toFixed(1)} атм) и масло (≥${oilTarget}%) перед запуском.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Отметьте все 4 пункта осмотра, поднимите масло до ≥85% и поставьте давление 2.4 атм.');
+      ctx.registerHint(() => `Отметьте все ${checks.length} пункта осмотра, поднимите масло до ≥${oilTarget}% и поставьте давление 2.4 атм.`);
       ctx.showMentor('Золотое правило механика: 10 минут осмотра до смены экономят дни ремонта!');
       render();
     },
     forceComplete: () => {
       checks.forEach((c) => (c.checked = true));
-      oilLevel = 92;
+      oilLevel = 95;
       tireBar = 2.4;
       done = true;
       sync3D();
@@ -359,9 +411,17 @@ function machineryTask2(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 3: «Управление виртуальной машиной» (Интерактивный пульт + 3D ход)
 // ============================================================================
 function machineryTask3(ctx: TaskContext): TaskController {
-  let driveX = 0.08; // 0..1 -> reach >= 0.85
-  let laneZ = 0; // -1..1 (keep |laneZ| <= 0.45)
-  let rpm = 1400; // optimal 1800..2200
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const targetX = isBeg ? 0.85 : isExp ? 0.96 : 0.9;
+  const maxOffset = isBeg ? 0.65 : isExp ? 0.25 : 0.45;
+  const rpmMin = isBeg ? 1600 : isExp ? 1950 : 1800;
+  const rpmMax = isBeg ? 2400 : isExp ? 2150 : 2200;
+
+  let driveX = 0.08;
+  let laneZ = isExp ? 0.75 : 0; // Expert starts off-axis — player must steer back!
+  let rpm = 1400;
   let vibroOn = false;
   let done = false;
 
@@ -378,13 +438,16 @@ function machineryTask3(ctx: TaskContext): TaskController {
   const render = () => {
     ctx.container.innerHTML = '';
     ctx.actionsEl.innerHTML = '';
-    const rpmOk = rpm >= 1800 && rpm <= 2200;
-    const alignOk = Math.abs(laneZ) <= 0.45;
+    const rpmOk = rpm >= rpmMin && rpm <= rpmMax;
+    const alignOk = Math.abs(laneZ) <= maxOffset;
     const progressPct = Math.round(driveX * 100);
+    const targetPct = Math.round(targetX * 100);
 
     appendModelNote(
       ctx.container,
-      'проведите виброкаток по полосе до 100%, удерживая ось траектории в зелёном коридоре и рабочие обороты 1800–2200 об/мин.'
+      isExp
+        ? `узкая кромка мостового полотна! Выровняйте каток на ось (≤ ${(maxOffset * 1.5).toFixed(2)} м), держите ${rpmMin}–${rpmMax} об/мин и пройдите ≥ ${targetPct}%.`
+        : `проведите виброкаток по полосе до ≥ ${targetPct}%, удерживая ось траектории и рабочие обороты ${rpmMin}–${rpmMax} об/мин.`
     );
 
     const deck = document.createElement('div');
@@ -392,11 +455,11 @@ function machineryTask3(ctx: TaskContext): TaskController {
     deck.innerHTML = `
       <div class="lab-readout">
         <div class="choice-meta">
-          <span class="tag-pill ${progressPct >= 90 ? 'green' : 'amber'}">Путь: ${progressPct}%</span>
-          <span class="tag-pill ${alignOk ? 'green' : 'red'}">Отклонение от оси: ${(laneZ * 1.5).toFixed(1)} м</span>
+          <span class="tag-pill ${progressPct >= targetPct ? 'green' : 'amber'}">Путь: ${progressPct}% (≥ ${targetPct}%)</span>
+          <span class="tag-pill ${alignOk ? 'green' : 'red'}">Отклонение от оси: ${(laneZ * 1.5).toFixed(2)} м</span>
           <span class="tag-pill ${rpmOk ? 'green' : 'amber'}">${rpm} об/мин</span>
         </div>
-        <div class="gauge-bar"><div class="gauge-fill" style="width:${progressPct}%;background:${progressPct >= 90 ? '#10b981' : '#f59e0b'}"></div></div>
+        <div class="gauge-bar"><div class="gauge-fill" style="width:${progressPct}%;background:${progressPct >= targetPct ? '#10b981' : '#f59e0b'}"></div></div>
       </div>
 
       <div class="slider-row">
@@ -412,7 +475,7 @@ function machineryTask3(ctx: TaskContext): TaskController {
       </div>
 
       <div class="slider-row">
-        <div class="slider-top"><span>Обороты двигателя (норма 1800–2200):</span><span class="slider-val-label">${rpm} об/мин</span></div>
+        <div class="slider-top"><span>Обороты двигателя (норма ${rpmMin}–${rpmMax}):</span><span class="slider-val-label">${rpm} об/мин</span></div>
         <input id="vm-rpm" type="range" min="1000" max="2800" step="50" value="${rpm}" ${done ? 'disabled' : ''} />
       </div>
     `;
@@ -457,7 +520,7 @@ function machineryTask3(ctx: TaskContext): TaskController {
 
     if (!done) {
       addActionButton(ctx.actionsEl, 'ЗАФИКСИРОВАТЬ ПРОХОД ПО ПОЛОСЕ', 'btn-primary', () => {
-        if (driveX >= 0.9 && alignOk && rpmOk && vibroOn) {
+        if (driveX >= targetX && alignOk && rpmOk && vibroOn) {
           done = true;
           ctx.world.spawnBurst(23, 1.0, 0, 0x10b981);
           ctx.audio.play('success');
@@ -471,7 +534,7 @@ function machineryTask3(ctx: TaskContext): TaskController {
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Участок пройден точно по оси (+${100 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: 'Стабильные обороты 1800–2200 об/мин поддерживают номинальную частоту гидропривода вальца.',
+            why: `Стабильные обороты ${rpmMin}–${rpmMax} об/мин поддерживают номинальную частоту гидропривода вальца.`,
             practice: 'Плавный ход без рывков исключает образование волн на горячем покрытии.',
           });
           render();
@@ -479,9 +542,9 @@ function machineryTask3(ctx: TaskContext): TaskController {
           ctx.audio.play('warning');
           ctx.applyDelta({ quality: scaledMetricPenalty(ctx, -3) }, -scaledPenalty(ctx, 10));
           const errs: string[] = [];
-          if (driveX < 0.9) errs.push('доведите машину до конца полосы (≥90%)');
+          if (driveX < targetX) errs.push(`доведите машину до конца полосы (≥ ${targetPct}%)`);
           if (!alignOk) errs.push('верните машину на ось полосы');
-          if (!rpmOk) errs.push('установите обороты 1800–2200 об/мин');
+          if (!rpmOk) errs.push(`установите обороты ${rpmMin}–${rpmMax} об/мин`);
           if (!vibroOn) errs.push('включите вибровалец');
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
@@ -505,18 +568,20 @@ function machineryTask3(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 3 ИЗ 5 • УПРАВЛЕНИЕ ТЕХНИКОЙ',
-        'Управляй виртуальной машиной на участке',
-        'Управляйте курсом, движением, оборотами двигателя и вибровальцом катка на 3D-площадке.'
+        isExp ? 'Точный проход по узкой кромке моста' : 'Управляй виртуальной машиной на участке',
+        isExp
+          ? 'Каток смещён к обочине! Выведите его точно на ось, задайте 1950–2150 об/мин, включите вибрацию и пройдите полосу.'
+          : 'Управляйте курсом, движением, оборотами двигателя и вибровальцом катка на 3D-площадке.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Включите вибровалец, поставьте обороты ~2000 об/мин, удерживайте отклонение ≤0.6 м и доведите ход до 100%.');
+      ctx.registerHint(() => `Нажмите «Левее» до выравнивания оси, включите вибровалец, поставьте ~${Math.round((rpmMin + rpmMax) / 2)} об/мин и доведите ход до 100%.`);
       ctx.showMentor('Движение катка синхронизировано с 3D-машиной на дороге — следите за осью и оборотами!');
       render();
     },
     forceComplete: () => {
       driveX = 1;
       laneZ = 0;
-      rpm = 2000;
+      rpm = Math.round((rpmMin + rpmMax) / 2);
       vibroOn = true;
       done = true;
       sync3D();
@@ -527,36 +592,94 @@ function machineryTask3(ctx: TaskContext): TaskController {
 }
 
 // ============================================================================
-// ЗАДАНИЕ 4: «Выполнение строительной операции» (3 прохода уплотнения по технологии)
+// ЗАДАНИЕ 4: «Выполнение строительной операции» (Проходы уплотнения по технологии)
 // ============================================================================
 function machineryTask4(ctx: TaskContext): TaskController {
-  const passes = [
-    {
-      step: 1,
-      title: 'Проход 1: Прикатка (без вибрации, малая скорость)',
-      expectedSpeed: 'slow',
-      expectedVib: false,
-      done: false,
-      why: 'Первый проход выполняют без вибрации на малой скорости, чтобы не сдвинуть горячий асфальт.',
-    },
-    {
-      step: 2,
-      title: 'Проход 2: Основное уплотнение (вибрация ВКЛ, средняя скорость)',
-      expectedSpeed: 'mid',
-      expectedVib: true,
-      done: false,
-      why: 'Вибрационный режим создаёт максимальное уплотнение минерального скелета смеси.',
-    },
-    {
-      step: 3,
-      title: 'Проход 3: Финишное заглаживание (без вибрации, ровный след)',
-      expectedSpeed: 'mid',
-      expectedVib: false,
-      done: false,
-      why: 'Завершающий статический проход убирает следы вальца и доводит коэффициент уплотнения до 0.99.',
-    },
-  ];
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
 
+  const passes = isBeg
+    ? [
+        {
+          step: 1,
+          title: 'Проход 1: Прикатка (без вибрации, малая скорость)',
+          expectedSpeed: 'slow',
+          expectedVib: false,
+          done: false,
+          why: 'Первый проход выполняют без вибрации на малой скорости, чтобы не сдвинуть горячий асфальт.',
+        },
+        {
+          step: 2,
+          title: 'Проход 2: Основное уплотнение (вибрация ВКЛ, средняя скорость)',
+          expectedSpeed: 'mid',
+          expectedVib: true,
+          done: false,
+          why: 'Вибрационный режим создаёт максимальное уплотнение минерального скелета смеси.',
+        },
+      ]
+    : isExp
+      ? [
+          {
+            step: 1,
+            title: 'Этап 1: Предварительная прикатка горячей смеси ЩМА-20',
+            expectedSpeed: 'slow',
+            expectedVib: false,
+            done: false,
+            why: 'Свежую ЩМА-20 прикатывают статически на малой скорости (2 км/ч), чтобы не выдавить битумную мастику.',
+          },
+          {
+            step: 2,
+            title: 'Этап 2: Первичное виброуплотнение (тяжёлый режим)',
+            expectedSpeed: 'slow',
+            expectedVib: true,
+            done: false,
+            why: 'Первичное виброуплотнение ведут на малой скорости с включённой вибрацией для глубокой осадки щебня.',
+          },
+          {
+            step: 3,
+            title: 'Этап 3: Основной рабочий проход по полосе',
+            expectedSpeed: 'mid',
+            expectedVib: true,
+            done: false,
+            why: 'Основной вибропроход на средней скорости доводит коэффициент уплотнения до проектного.',
+          },
+          {
+            step: 4,
+            title: 'Этап 4: Финишное выглаживание поверхности',
+            expectedSpeed: 'mid',
+            expectedVib: false,
+            done: false,
+            why: 'Финишное статическое заглаживание убирает следы вальца и закрывает поры.',
+          },
+        ]
+      : [
+          {
+            step: 1,
+            title: 'Проход 1: Прикатка (без вибрации, малая скорость)',
+            expectedSpeed: 'slow',
+            expectedVib: false,
+            done: false,
+            why: 'Первый проход выполняют без вибрации на малой скорости, чтобы не сдвинуть горячий асфальт.',
+          },
+          {
+            step: 2,
+            title: 'Проход 2: Основное уплотнение (вибрация ВКЛ, средняя скорость)',
+            expectedSpeed: 'mid',
+            expectedVib: true,
+            done: false,
+            why: 'Вибрационный режим создаёт максимальное уплотнение минерального скелета смеси.',
+          },
+          {
+            step: 3,
+            title: 'Проход 3: Финишное заглаживание (без вибрации, ровный след)',
+            expectedSpeed: 'mid',
+            expectedVib: false,
+            done: false,
+            why: 'Завершающий статический проход убирает следы вальца и доводит коэффициент уплотнения до 0.99.',
+          },
+        ];
+
+  const totalPasses = passes.length;
   let speedMode: 'slow' | 'mid' | 'fast' = 'slow';
   let vibMode = false;
   let currentStep = 0;
@@ -566,20 +689,20 @@ function machineryTask4(ctx: TaskContext): TaskController {
       visible: true,
       activeMachine: 'roller',
       passesDone: currentStep,
-      driveX: currentStep / 3,
-      toolActive: currentStep < 3,
+      driveX: currentStep / totalPasses,
+      toolActive: currentStep < totalPasses,
     });
   };
 
   const render = () => {
     ctx.container.innerHTML = '';
     ctx.actionsEl.innerHTML = '';
-    const compaction = 91 + currentStep * 3;
-    const allDone = currentStep === 3;
+    const compaction = Math.min(100, Math.round(90 + (currentStep / totalPasses) * 10));
+    const allDone = currentStep === totalPasses;
 
     appendModelNote(
       ctx.container,
-      'выполните 3 технологических прохода катка с правильной скоростью и режимом вибрации, чтобы достичь уплотнения ≥98%.'
+      `выполните ${totalPasses} технологических прохода катка с правильной скоростью и режимом вибрации, чтобы достичь уплотнения ≥ 98%.`
     );
 
     const status = document.createElement('div');
@@ -587,7 +710,7 @@ function machineryTask4(ctx: TaskContext): TaskController {
     status.innerHTML = `
       <div class="choice-meta">
         <span class="tag-pill ${compaction >= 98 ? 'green' : 'amber'}">Плотность покрытия: ${compaction}% (ГОСТ ≥ 98%)</span>
-        <span class="tag-pill">Проходов: ${currentStep} / 3</span>
+        <span class="tag-pill">Проходов: ${currentStep} / ${totalPasses}</span>
       </div>
       <div class="gauge-bar"><div class="gauge-fill" style="width:${compaction}%;background:${compaction >= 98 ? '#10b981' : '#38bdf8'}"></div></div>
     `;
@@ -639,22 +762,23 @@ function machineryTask4(ctx: TaskContext): TaskController {
       });
       ctx.container.appendChild(ctrl);
 
-      addActionButton(ctx.actionsEl, `ВЫПОЛНИТЬ ПРОХОД ${currentStep + 1} ИЗ 3`, 'btn-primary', () => {
+      addActionButton(ctx.actionsEl, `ВЫПОЛНИТЬ ПРОХОД ${currentStep + 1} ИЗ ${totalPasses}`, 'btn-primary', () => {
         const cur = passes[currentStep];
         if (speedMode === cur.expectedSpeed && vibMode === cur.expectedVib) {
           cur.done = true;
           currentStep++;
-          const doneNow = currentStep === 3;
+          const doneNow = currentStep === totalPasses;
           sync3D();
           ctx.world.spawnBurst(14 + currentStep * 3, 1.0, 0, 0x10b981);
           ctx.audio.play(doneNow ? 'success' : 'place');
           const bonus = doneNow && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-          ctx.applyDelta({ quality: 5, schedule: 4 }, 35 + bonus);
+          const basePts = isBeg ? 50 : isExp ? 28 : 35;
+          ctx.applyDelta({ quality: 5, schedule: 4 }, basePts + bonus);
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: doneNow
-              ? `Все 3 прохода выполнены — плотность 100% (+${35 + bonus} очков)!`
-              : `Проход ${currentStep}/3 выполнен успешно (+35 очков).`,
+              ? `Все ${totalPasses} прохода выполнены — плотность 100% (+${basePts + bonus} очков)!`
+              : `Проход ${currentStep}/${totalPasses} выполнен успешно (+${basePts} очков).`,
             why: cur.why,
             practice: 'Соблюдение режима укатки исключает трещины и преждевременную колею.',
           });
@@ -684,17 +808,23 @@ function machineryTask4(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 4 ИЗ 5 • СТРОИТЕЛЬНАЯ ОПЕРАЦИЯ',
-        'Выполни технологическое уплотнение полотна',
-        'Проведите 3 последовательных прохода уплотнения, меняя скорость и режим вибрации катка.'
+        isBeg ? 'Уплотнение полотна (2 базовых прохода)' : isExp ? 'Полный цикл укатки ЩМА-20 (4 прохода)' : 'Выполни технологическое уплотнение полотна',
+        `Проведите ${totalPasses} последовательных прохода уплотнения, меняя скорость и режим вибрации катка.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Проход 1: Малая + Статика; Проход 2: Средняя + Вибро ВКЛ; Проход 3: Средняя + Статика.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Проход 1: Малая + Статика; Проход 2: Средняя + Вибро ВКЛ.'
+          : isExp
+            ? '1: Малая + Статика; 2: Малая + Вибро ВКЛ; 3: Средняя + Вибро ВКЛ; 4: Средняя + Статика.'
+            : 'Проход 1: Малая + Статика; Проход 2: Средняя + Вибро ВКЛ; Проход 3: Средняя + Статика.'
+      );
       ctx.showMentor('Технология укатки делится на прикатку, основное виброуплотнение и финишное заглаживание!');
       render();
     },
     forceComplete: () => {
       passes.forEach((p) => (p.done = true));
-      currentStep = 3;
+      currentStep = totalPasses;
       sync3D();
       ctx.applyDelta({ quality: 15, schedule: 12 }, 105);
       ctx.onTaskComplete();
@@ -706,6 +836,9 @@ function machineryTask4(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 5: «Диагностика неисправности и выбор способа устранения»
 // ============================================================================
 function machineryTask5(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface DiagProbe {
     id: string;
     name: string;
@@ -714,18 +847,32 @@ function machineryTask5(ctx: TaskContext): TaskController {
     tested: boolean;
   }
 
-  const probes: DiagProbe[] = [
-    { id: 'd_hyd', name: 'Давление в гидросистеме хода и вибрации', reading: '42 бар (норма 180 бар!) • Подтёк масла у муфты РВД', status: 'bad', tested: false },
-    { id: 'd_cool', name: 'Температура охлаждающей жидкости ДВС', reading: '86 °C (норма 80–92 °C)', status: 'ok', tested: false },
-    { id: 'd_elec', name: 'Напряжение генератора и АКБ', reading: '27.8 В (норма 27–28.5 В)', status: 'ok', tested: false },
-  ];
+  const probes: DiagProbe[] = isExp
+    ? [
+        { id: 'd_hyd', name: 'Давление в гидросистеме хода и вибрации', reading: '182 бар (норма 175–185 бар)', status: 'ok', tested: false },
+        { id: 'd_cool', name: 'Температура охлаждающей жидкости ДВС', reading: '114 °C (КРИТИЧНО! Норма 80–92 °C) • Слабая циркуляция', status: 'bad', tested: false },
+        { id: 'd_oilp', name: 'Давление масла в двигателе', reading: '2.1 бар (норма 1.8–3.0 бар)', status: 'ok', tested: false },
+        { id: 'd_elec', name: 'Напряжение генератора и АКБ', reading: '27.6 В (норма 27–28.5 В)', status: 'ok', tested: false },
+      ]
+    : [
+        { id: 'd_hyd', name: 'Давление в гидросистеме хода и вибрации', reading: '42 бар (норма 180 бар!) • Подтёк масла у муфты РВД', status: 'bad', tested: false },
+        { id: 'd_cool', name: 'Температура охлаждающей жидкости ДВС', reading: '86 °C (норма 80–92 °C)', status: 'ok', tested: false },
+        { id: 'd_elec', name: 'Напряжение генератора и АКБ', reading: '27.8 В (норма 27–28.5 В)', status: 'ok', tested: false },
+      ];
 
-  const causes = [
-    { id: 'c_hose', label: 'Разгерметизация и срыв рукава высокого давления (РВД)', correct: true, fix: 'Заменить повреждённый РВД, долить гидравлическое масло до уровня и опрессовать линию.' },
-    { id: 'c_overheat', label: 'Перегрев радиатора двигателя', correct: false, fix: 'Промывка радиатора здесь не поможет: температура ДВС в норме (86 °C).' },
-    { id: 'c_battery', label: 'Разряд аккумуляторной батареи', correct: false, fix: 'Бортовая сеть выдаёт штатные 27.8 В — электрика исправна.' },
-  ];
+  const allCauses = isExp
+    ? [
+        { id: 'c_hose', label: 'Разгерметизация рукава высокого давления (РВД)', correct: false, fix: 'Гидросистема держит штатные 182 бар — замена РВД не устранит перегрев ДВС.' },
+        { id: 'c_overheat', label: 'Обрыв ремня водяного насоса и засор радиатора ДВС', correct: true, fix: 'Остановить ДВС, заменить ремень помпы, промыть соты радиатора и восстановить уровень антифриза.' },
+        { id: 'c_battery', label: 'Выход из строя генератора и АКБ', correct: false, fix: 'Бортовая сеть выдаёт стабильные 27.6 В — зарядка в норме.' },
+      ]
+    : [
+        { id: 'c_hose', label: 'Разгерметизация и срыв рукава высокого давления (РВД)', correct: true, fix: 'Заменить повреждённый РВД, долить гидравлическое масло до уровня и опрессовать линию.' },
+        { id: 'c_overheat', label: 'Перегрев радиатора двигателя', correct: false, fix: 'Промывка радиатора здесь не поможет: температура ДВС в норме (86 °C).' },
+        { id: 'c_battery', label: 'Разряд аккумуляторной батареи', correct: false, fix: 'Бортовая сеть выдаёт штатные 27.8 В — электрика исправна.' },
+      ];
 
+  const causes = isBeg ? allCauses.slice(0, 2) : allCauses;
   let selectedCause: string | null = null;
   let repaired = false;
 
@@ -747,7 +894,7 @@ function machineryTask5(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'снимите показания 3 диагностических датчиков, определите причину аварии и выберите способ ремонта.'
+      `снимите показания ${probes.length} диагностических датчиков, определите причину аварии и выберите способ ремонта.`
     );
 
     const list = document.createElement('div');
@@ -817,7 +964,9 @@ function machineryTask5(ctx: TaskContext): TaskController {
           ctx.applyDelta({ reliability: 14, schedule: 10 }, 110 + bonus);
           ctx.setSiteStatus({
             stageTitle: 'Неисправность устранена!',
-            message: 'Давление в гидросистеме восстановлено до 180 бар. Машина вернулась в работу.',
+            message: isExp
+              ? 'Охлаждение ДВС восстановлено (86 °C). Машина вернулась в работу!'
+              : 'Давление в гидросистеме восстановлено до 180 бар. Машина вернулась в работу.',
             tone: 'ok',
           });
           setEduFeedback(ctx.feedbackEl, {
@@ -853,17 +1002,21 @@ function machineryTask5(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 5 ИЗ 5 • ДИАГНОСТИКА И РЕМОНТ',
-        'Найди причину неисправности и устрани её',
+        isExp ? 'Срочная диагностика перегрева ДВС' : 'Найди причину неисправности и устрани её',
         'На 3D-площадке сработал аварийный маяк техники! Проведите диагностику систем, определите поломку и выберите ремонт.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Датчик гидравлики показывает 42 бар вместо 180 бар — причина в разгерметизации и замене РВД.');
+      ctx.registerHint(() =>
+        isExp
+          ? 'Температура ОЖ достигла критических 114 °C — причина в обрыве ремня помпы и засоре радиатора.'
+          : 'Датчик гидравлики показывает 42 бар вместо 180 бар — причина в разгерметизации и замене РВД.'
+      );
       ctx.showMentor('Аварийная остановка катка! Проверьте датчики и точно установите причину сбоя.');
       render();
     },
     forceComplete: () => {
       probes.forEach((p) => (p.tested = true));
-      selectedCause = 'c_hose';
+      selectedCause = causes.find((c) => c.correct)!.id;
       repaired = true;
       sync3D();
       ctx.applyDelta({ reliability: 14, schedule: 10 }, 110);

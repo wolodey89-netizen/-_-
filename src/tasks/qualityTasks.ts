@@ -13,6 +13,9 @@ import {
 // ЗАДАНИЕ 1: «Осмотри объект» (Инспекционная лупа по 3D-сцене и поиск дефектов)
 // ============================================================================
 function qualityTask1(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface VisibleDefect {
     id: string;
     label: string;
@@ -22,7 +25,7 @@ function qualityTask1(ctx: TaskContext): TaskController {
     found: boolean;
   }
 
-  const defects: VisibleDefect[] = [
+  const baseDefects: VisibleDefect[] = [
     {
       id: 'qdef_0',
       label: 'Трещина покрытия на подъезде',
@@ -49,6 +52,20 @@ function qualityTask1(ctx: TaskContext): TaskController {
     },
   ];
 
+  if (isExp) {
+    baseDefects.push({
+      id: 'qdef_3',
+      label: 'Разрушение бетонного водоотводного лотка',
+      pos: [8.5, 0.55, 2.5],
+      desc: 'Скол стенки лотка у сопряжения с мостом — размыв откоса.',
+      why: 'Повреждённый лоток пропускает паводковую воду прямо под тело насыпи.',
+      found: false,
+    });
+  }
+
+  const defects: VisibleDefect[] = isBeg ? baseDefects.slice(0, 2) : baseDefects;
+  const loupeRadius = isBeg ? 0.18 : isExp ? 0.11 : 0.14;
+
   const loupeEl = document.getElementById('inspection-loupe');
   const loupeLabel = document.getElementById('loupe-status-text');
   let loupeNx = 0.5;
@@ -63,7 +80,7 @@ function qualityTask1(ctx: TaskContext): TaskController {
       const proj = ctx.world.projectWorldToNormalized(d.pos);
       if (!proj.visible) continue;
       const dist = Math.hypot(proj.x - loupeNx, proj.y - loupeNy);
-      if (dist < 0.14 && (!closest || dist < closest.dist)) {
+      if (dist < loupeRadius && (!closest || dist < closest.dist)) {
         closest = { id: d.id, dist, label: d.label };
       }
     }
@@ -95,7 +112,7 @@ function qualityTask1(ctx: TaskContext): TaskController {
   const sync3D = () => {
     ctx.world.setQualityState({
       mode: 'defects',
-      defectsFixed: defects.map((d) => d.found),
+      defectsFixed: [0, 1, 2].map((i) => defects[i]?.found ?? true),
     });
     ctx.world.setHotspots(
       defects.map((d) => ({
@@ -122,7 +139,8 @@ function qualityTask1(ctx: TaskContext): TaskController {
     }
     ctx.audio.play(allDone ? 'success' : 'place');
     const bonus = allDone && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-    ctx.applyDelta({ quality: 5, reliability: 4 }, 35 + bonus);
+    const basePts = isBeg ? 50 : isExp ? 28 : 35;
+    ctx.applyDelta({ quality: 5, reliability: 4 }, basePts + bonus);
 
     ctx.setSiteStatus({
       stageTitle: allDone ? 'Осмотр объекта завершён!' : `Осмотр лупой • Найдено ${count}/${defects.length}`,
@@ -135,8 +153,8 @@ function qualityTask1(ctx: TaskContext): TaskController {
     setEduFeedback(ctx.feedbackEl, {
       type: 'ok',
       summary: allDone
-        ? `Все ${defects.length} дефекта обнаружены (+${35 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
-        : `Найден дефект «${d.label}» (${count}/${defects.length}, +35 очков).`,
+        ? `Все ${defects.length} дефекта обнаружены (+${basePts + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
+        : `Найден дефект «${d.label}» (${count}/${defects.length}, +${basePts} очков).`,
       why: d.why,
       practice: 'Визуальный осмотр — первый этап технического надзора до начала лабораторных и инструментальных замеров.',
     });
@@ -150,7 +168,7 @@ function qualityTask1(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'двигайте курсор/палец по 3D-площадке, наводя инспекционную лупу на красные зоны, и нажимайте на найденный дефект.'
+      `двигайте курсор/палец по 3D-площадке, наводя инспекционную лупу на ${defects.length} красные зоны, и нажимайте на найденный дефект.`
     );
 
     const list = document.createElement('div');
@@ -196,15 +214,15 @@ function qualityTask1(ctx: TaskContext): TaskController {
       document.getElementById('game-canvas')?.addEventListener('pointerdown', onCanvasPointerDown);
       ctx.setHeader(
         'ЗАДАНИЕ 1 ИЗ 5 • ВИЗУАЛЬНЫЙ ОСМОТР',
-        'Осмотри строительный объект',
-        'Перемещайте инспекционную лупу по 3D-сцене, находите 3 видимых дефекта и фиксируйте их нажатием.'
+        isBeg ? 'Найди 2 явных дефекта на объекте' : isExp ? 'Детальный осмотр объекта (4 дефекта)' : 'Осмотри строительный объект',
+        `Перемещайте инспекционную лупу по 3D-сцене, находите ${defects.length} видимых дефекта и фиксируйте их нажатием.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Ищите красные маяки на 3D-макете: 1) подъезд слева от моста, 2) перила на самом мосту, 3) правая обочина дороги.');
+      ctx.registerHint(() => `Ищите ${defects.length} красных маяка на 3D-макете (или нажмите прямо на карточки дефектов в панели).`);
       ctx.setSiteStatus({
         stageTitle: 'Инспекция объекта • Поиск дефектов',
-        message: 'На площадке обнаружены следы нарушений. Наведите лупу и нажмите на 3 красные зоны.',
-        nextHint: 'Зафиксируйте все 3 дефекта.',
+        message: `На площадке обнаружены следы нарушений. Наведите лупу и нажмите на ${defects.length} красные зоны.`,
+        nextHint: `Зафиксируйте все ${defects.length} дефекта.`,
         tone: 'warn',
       });
       ctx.showMentor('Осмотрите 3D-дорогу и мост с помощью инспекционной лупы — ни одна трещина не должна остаться незамеченной!');
@@ -229,6 +247,9 @@ function qualityTask1(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 2: «Лабораторное испытание» (Выбор образца + прогон теста + вердикт)
 // ============================================================================
 function qualityTask2(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface LabSample {
     id: string;
     name: string;
@@ -244,7 +265,7 @@ function qualityTask2(ctx: TaskContext): TaskController {
     compaction: number;
   }
 
-  const samples: LabSample[] = [
+  const specialistSamples: LabSample[] = [
     {
       id: 'smp_asphalt',
       name: 'Проба №1: Асфальтобетон ЩМА-16',
@@ -288,6 +309,53 @@ function qualityTask2(ctx: TaskContext): TaskController {
       compaction: 99,
     },
   ];
+
+  const expertSamples: LabSample[] = [
+    {
+      id: 'smp_asphalt',
+      name: 'Проба №1: Смесь ЩМА-20 (ночная поставка)',
+      instrument: '🌡 Термозонд и плотномер',
+      measuredText: 't = 124 °C (остыла в кузове!), водонасыщение 4.2%',
+      normText: 'ГОСТ: 140–160 °C, ≤ 3.5%',
+      passesGost: false,
+      tested: false,
+      verdict: null,
+      why: 'Остывшая до 124 °C смесь не уплотнится катком — партию необходимо забраковать!',
+      temp: 124,
+      mpa: 38,
+      compaction: 93,
+    },
+    {
+      id: 'smp_concrete',
+      name: 'Проба №2: Мостовой бетон B35 (партия Б-4)',
+      instrument: '🗜 Гидравлический пресс',
+      measuredText: 'Прочность при сжатии: 41 МПа',
+      normText: 'ГОСТ: ≥ 35 МПа',
+      passesGost: true,
+      tested: false,
+      verdict: null,
+      why: 'Прочность 41 МПа с запасом перекрывает норматив 35 МПа — бетон допущен к заливке опоры!',
+      temp: 148,
+      mpa: 41,
+      compaction: 99,
+    },
+    {
+      id: 'smp_gravel',
+      name: 'Проба №3: Щебень фр. 10–20 (карьер №3)',
+      instrument: '⚖ Вибросито и плотномер',
+      measuredText: 'Уплотнение 98%, лещадность 24% (игольчатые зёрна)',
+      normText: 'ГОСТ: ≥ 98%, лещадность ≤ 15%',
+      passesGost: false,
+      tested: false,
+      verdict: null,
+      why: 'Лещадность 24% выше предела 15%: плоские и игольчатые зёрна ломаются под нагрузкой — брак!',
+      temp: 148,
+      mpa: 36,
+      compaction: 96,
+    },
+  ];
+
+  const samples: LabSample[] = isBeg ? specialistSamples.slice(0, 2) : isExp ? expertSamples : specialistSamples;
 
   let activeIdx = 0;
   let mistakes = 0;
@@ -394,7 +462,8 @@ function qualityTask2(ctx: TaskContext): TaskController {
       syncLab3D(s, isAll);
       ctx.audio.play(isAll ? 'success' : 'place');
       const bonus = isAll && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-      ctx.applyDelta({ quality: 5, reliability: 3 }, 35 + bonus);
+      const basePts = isBeg ? 50 : 35;
+      ctx.applyDelta({ quality: 5, reliability: 3 }, basePts + bonus);
       if (!isAll) {
         const nextIdx = samples.findIndex((x) => x.verdict === null);
         if (nextIdx >= 0) activeIdx = nextIdx;
@@ -402,15 +471,15 @@ function qualityTask2(ctx: TaskContext): TaskController {
       ctx.setSiteStatus({
         stageTitle: isAll ? 'Лабораторный контроль завершён!' : `Лаборатория • ${doneCount}/${samples.length}`,
         message: isAll
-          ? 'Все 3 пробы испытаны, бракованный бетон отсеян до укладки в мост.'
+          ? `Все ${samples.length} пробы испытаны, некондиционные партии отсеяны до укладки.`
           : `Заключение по «${s.name}» принято.`,
         tone: isAll ? 'ok' : 'info',
       });
       setEduFeedback(ctx.feedbackEl, {
         type: 'ok',
         summary: isAll
-          ? `Все 3 пробы проверены верно (+${35 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
-          : `Верный вердикт по пробе «${s.name}» (+35 очков).`,
+          ? `Все ${samples.length} пробы проверены верно (+${basePts + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
+          : `Верный вердикт по пробе «${s.name}» (+${basePts} очков).`,
         why: s.why,
         practice: 'Дорожно-строительная лаборатория выносит строгое заключение по каждой партии на основании протоколов пресса и термозонда.',
       });
@@ -435,14 +504,20 @@ function qualityTask2(ctx: TaskContext): TaskController {
       syncLab3D(samples[0], false);
       ctx.setHeader(
         'ЗАДАНИЕ 2 ИЗ 5 • ЛАБОРАТОРИЯ',
-        'Лабораторное испытание материалов',
+        isBeg ? 'Испытай 2 пробы материалов' : isExp ? 'Сложная партия: 2 скрытых брака' : 'Лабораторное испытание материалов',
         'Выберите пробу материала, запустите лабораторный прибор и вынесите вердикт по стандартам ГОСТ.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Пробы №1 и №3 укладываются в нормы ГОСТ (допустить), а Проба №2 (бетон 27 МПа < 35 МПа) — забраковать!');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Проба №1 (асфальт 148 °C) — допустить; Проба №2 (бетон 27 МПа < 35 МПа) — забраковать.'
+          : isExp
+            ? 'Проба №1 (остывший асфальт 124 °C) и №3 (лещадность 24% > 15%) — забраковать; Проба №2 (бетон 41 МПа) — допустить!'
+            : 'Пробы №1 и №3 укладываются в нормы ГОСТ (допустить), а Проба №2 (бетон 27 МПа < 35 МПа) — забраковать!'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Мобильная лаборатория • Испытания',
-        message: 'В 3D-лабораторию доставлены 3 образца: асфальт, бетон и щебень.',
+        message: `В 3D-лабораторию доставлены ${samples.length} образца. Проведите испытания.`,
         nextHint: 'Испытайте каждую пробу и вынесите решение.',
         tone: 'info',
       });
@@ -465,6 +540,9 @@ function qualityTask2(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 3: «Измерь конструкцию» (Интерактивный измерительный прибор + ГОСТ)
 // ============================================================================
 function qualityTask3(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface MeasurePoint {
     id: string;
     posPct: number;
@@ -477,7 +555,7 @@ function qualityTask3(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const points: MeasurePoint[] = [
+  const specialistPoints: MeasurePoint[] = [
     {
       id: 'm1',
       posPct: 16,
@@ -523,6 +601,59 @@ function qualityTask3(ctx: TaskContext): TaskController {
       why: '0.75 м точно соответствует нормативной высоте удержания автомобиля.',
     },
   ];
+
+  const expertPoints: MeasurePoint[] = [
+    {
+      id: 'm1',
+      posPct: 16,
+      label: 'Толщина керна ЩМА-20',
+      tool: 'Штангенциркуль',
+      measured: '5.4 см',
+      norm: '≥ 6.0 см',
+      compliant: false,
+      answer: null,
+      why: '5.4 см < 6.0 см — недобор толщины слоя снизит ресурс покрытия!',
+    },
+    {
+      id: 'm2',
+      posPct: 40,
+      label: 'Поперечный уклон покрытия',
+      tool: 'Лазерный нивелир',
+      measured: '2.0%',
+      norm: '1.5–2.5%',
+      compliant: true,
+      answer: null,
+      why: 'Уклон 2.0% точно в середине нормативного коридора — отличный водоотвод.',
+    },
+    {
+      id: 'm3',
+      posPct: 65,
+      label: 'Просвет под 3-м рейкой (I кат.)',
+      tool: 'Дорожная рейка',
+      measured: '4.5 мм',
+      norm: '≤ 3.0 мм',
+      compliant: false,
+      answer: null,
+      why: '4.5 мм > 3.0 мм — для магистрали I категории это отклонение от ГОСТ.',
+    },
+    {
+      id: 'm4',
+      posPct: 86,
+      label: 'Коэффициент сцепления колеса',
+      tool: 'Прибор ПКРС-2',
+      measured: '0.34',
+      norm: '≥ 0.45',
+      compliant: false,
+      answer: null,
+      why: '0.34 < 0.45 — покрытие слишком скользкое, требуется шероховатая поверхностная обработка!',
+    },
+  ];
+
+  const points: MeasurePoint[] = isBeg
+    ? [specialistPoints[0], specialistPoints[1], { ...specialistPoints[3], posPct: 78 }]
+    : isExp
+      ? expertPoints
+      : specialistPoints;
 
   let probePos = 16;
   let activePointIdx = 0;
@@ -634,7 +765,7 @@ function qualityTask3(ctx: TaskContext): TaskController {
           ctx.audio.play('warning');
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
-            summary: 'Переместите измерительный прибор ко всем 4 точкам и оцените каждую!',
+            summary: `Переместите измерительный прибор ко всем ${points.length} точкам и оцените каждую!`,
             why: 'Каждое измерение должно быть сопоставлено с требованием стандарта.',
             practice: 'Геодезический акт приёмки недействителен без оценки всех контрольных точек.',
           });
@@ -650,13 +781,13 @@ function qualityTask3(ctx: TaskContext): TaskController {
           ctx.applyDelta({ quality: 12, reliability: 10 }, pts);
           ctx.setSiteStatus({
             stageTitle: 'Инструментальные замеры приняты!',
-            message: 'Лазерный нивелир и 3-метровая рейка подтвердили точное выявление отклонений.',
+            message: 'Лазерный нивелир и рейка подтвердили точное выявление отклонений.',
             tone: 'ok',
           });
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
-            summary: `Все 4 замера оценены точно (+${pts} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: 'Толщина 6.3 см и высота 0.75 м в норме, а уклон 0.5% и неровность 9 мм отправлены на исправление.',
+            summary: `Все ${points.length} замера оценены точно (+${pts} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
+            why: 'Все параметры сверены с допусками ГОСТ, а проблемные точки направлены на исправление.',
             practice: 'Сопоставление приборных замеров с таблицей ГОСТ — главная задача инженера геодезического контроля.',
           });
           render();
@@ -685,18 +816,20 @@ function qualityTask3(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('road');
       ctx.setHeader(
         'ЗАДАНИЕ 3 ИЗ 5 • ИЗМЕРЕНИЕ КОНСТРУКЦИЙ',
-        'Измерь конструкцию прибором',
-        'Перемещайте ползунок измерительного инструмента по 4 контрольным точкам модели и сравнивайте показания с ГОСТ.'
+        isBeg ? 'Сверь 3 замера с нормами ГОСТ' : isExp ? 'Контроль I категории (ПКРС-2 и рейка)' : 'Измерь конструкцию прибором',
+        `Перемещайте ползунок измерительного инструмента по ${points.length} контрольным точкам модели и сравнивайте показания с ГОСТ.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Точки 1 (6.3 см) и 4 (0.75 м) соответствуют норме; Точки 2 (0.5%) и 3 (9 мм) — отклонения от ГОСТ.');
+      ctx.registerHint(() =>
+        points.map((p, i) => `Точка ${i + 1}: ${p.compliant ? 'Норма' : 'Отклонение'}`).join('; ') + '.'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Полевые замеры • Нивелир и рейка',
-        message: 'Инструменты развёрнуты на трассе. Проверьте 4 параметра и сравните их с ГОСТ.',
-        nextHint: 'Передвиньте прибор по всем 4 точкам.',
+        message: `Инструменты развёрнуты на трассе. Проверьте ${points.length} параметра и сравните их с ГОСТ.`,
+        nextHint: `Передвиньте прибор по всем ${points.length} точкам.`,
         tone: 'warn',
       });
-      ctx.showMentor('Используйте ползунок или нажимайте на номера точек 1–4, чтобы снять показания прибора.');
+      ctx.showMentor('Используйте ползунок или нажимайте на номера точек, чтобы снять показания прибора.');
       render();
     },
     forceComplete: () => {
@@ -712,6 +845,9 @@ function qualityTask3(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 4: «Найди несоответствие» (Аудит нескольких объектов площадки)
 // ============================================================================
 function qualityTask4(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface AuditObject {
     id: string;
     name: string;
@@ -721,7 +857,7 @@ function qualityTask4(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const objects: AuditObject[] = [
+  const specialistObjects: AuditObject[] = [
     {
       id: 'obj1',
       name: 'Температурный деформационный шов моста',
@@ -764,6 +900,55 @@ function qualityTask4(ctx: TaskContext): TaskController {
     },
   ];
 
+  const expertObjects: AuditObject[] = [
+    {
+      id: 'eobj1',
+      name: 'Защитный слой бетона опоры №2',
+      reading: 'Толщина до арматуры 18 мм (норма ≥ 35 мм) — риск коррозии!',
+      violation: true,
+      flagged: false,
+      why: 'Тонкий защитный слой 18 мм приведёт к ржавлению арматуры и растрескиванию опоры.',
+    },
+    {
+      id: 'eobj2',
+      name: 'Сопряжение пролёта с переходной плитой',
+      reading: 'Перепад высот 11 мм (норма ≤ 5 мм) — ступенька на въезде',
+      violation: true,
+      flagged: false,
+      why: 'Перепад 11 мм вызывает ударную нагрузку от грузовиков и разрушает деформационный шов!',
+    },
+    {
+      id: 'eobj3',
+      name: 'Антикоррозийная окраска пролётных балок',
+      reading: 'Толщина сухой плёнки 260 мкм (норма ≥ 240 мкм), адгезия 1 балл',
+      violation: false,
+      flagged: false,
+      why: 'Антикоррозийная защита соответствует нормативу мостостроения.',
+    },
+    {
+      id: 'eobj4',
+      name: 'Световозвращаемость термопластиковой разметки',
+      reading: 'Замер ретрорефлектометром: 95 мкд/лк (норма ≥ 150 мкд/лк)',
+      violation: true,
+      flagged: false,
+      why: 'Низкая световозвращаемость делает разметку невидимой ночью и в дождь — требуется перенанесение со стеклошариками!',
+    },
+    {
+      id: 'eobj5',
+      name: 'Опоры освещения магистрали',
+      reading: 'Вертикальность ≤ 2 мм/м, заземление 3.2 Ом (норма ≤ 4 Ом)',
+      violation: false,
+      flagged: false,
+      why: 'Мачты освещения смонтированы и заземлены по ПУЭ.',
+    },
+  ];
+
+  const objects: AuditObject[] = isBeg
+    ? [specialistObjects[0], specialistObjects[1], specialistObjects[2], specialistObjects[4]]
+    : isExp
+      ? expertObjects
+      : specialistObjects;
+
   const totalViolations = objects.filter((o) => o.violation).length;
 
   const render = () => {
@@ -798,21 +983,22 @@ function qualityTask4(ctx: TaskContext): TaskController {
           const doneNow = nowFound === totalViolations;
           ctx.audio.play(doneNow ? 'success' : 'place');
           const bonus = doneNow && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-          ctx.applyDelta({ quality: 6, reliability: 5 }, 50 + bonus);
+          const basePts = isBeg ? 90 : isExp ? 35 : 50;
+          ctx.applyDelta({ quality: 6, reliability: 5 }, basePts + bonus);
           ctx.setSiteStatus({
             stageTitle: doneNow ? 'Все несоответствия выявлены!' : `Проверка узлов • ${nowFound}/${totalViolations}`,
             message: doneNow
-              ? 'Оба скрытых нарушения (обратный уклон лотка и непровар шва) зафиксированы в предписании.'
+              ? `Все ${totalViolations} скрытых нарушения зафиксированы в предписании.`
               : `Выявлено нарушение: ${o.name}.`,
             tone: doneNow ? 'ok' : 'info',
           });
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: doneNow
-              ? `Все нарушения обнаружены (+${50 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
-              : `Выявлено нарушение «${o.name}» (+50 очков).`,
+              ? `Все нарушения обнаружены (+${basePts + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
+              : `Выявлено нарушение «${o.name}» (+${basePts} очков).`,
             why: o.why,
-            practice: 'Ультразвуковой контроль сварных швов и проверка водоотвода обязательны перед итоговой приёмкой мостов.',
+            practice: 'Ультразвуковой контроль, ретрорефлектометрия и проверка водоотвода обязательны перед итоговой приёмкой.',
           });
           render();
         } else {
@@ -844,15 +1030,17 @@ function qualityTask4(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('overview');
       ctx.setHeader(
         'ЗАДАНИЕ 4 ИЗ 5 • АУДИТ СООТВЕТСТВИЯ',
-        'Найди несоответствия на объекте',
-        'Изучите данные контроля 5 конструкций и отметьте только те объекты, где есть реальные нарушения норм.'
+        isBeg ? 'Найди нарушение среди 4 узлов' : isExp ? 'Глубокий технадзор: 3 скрытых нарушения' : 'Найди несоответствия на объекте',
+        `Изучите данные контроля ${objects.length} конструкций и отметьте только те ${totalViolations} объекта, где есть реальные нарушения норм.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Нарушения допущены в «Водоотводном лотке» (обратный уклон) и в «Сварном стыке балки» (непровар 45 мм).');
+      ctx.registerHint(() =>
+        `Нарушения допущены в: ${objects.filter((o) => o.violation).map((o) => `«${o.name}»`).join(', ')}.`
+      );
       ctx.setSiteStatus({
-        stageTitle: 'Технический аудит • 5 объектов',
-        message: 'Изучите протоколы осмотра узлов моста и дороги и найдите 2 нарушения.',
-        nextHint: 'Нажмите на 2 объекта с нарушениями.',
+        stageTitle: `Технический аудит • ${objects.length} объектов`,
+        message: `Изучите протоколы осмотра узлов и найдите ${totalViolations} нарушения.`,
+        nextHint: `Нажмите на ${totalViolations} объекта с нарушениями.`,
         tone: 'warn',
       });
       ctx.showMentor('Внимательно читайте результаты замеров — отметьте только реальные нарушения!');
@@ -872,10 +1060,28 @@ function qualityTask4(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 5: «Выдай заключение» (Устранение предписаний + финальный акт)
 // ============================================================================
 function qualityTask5(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   const sectors = [
-    { id: 's1', name: 'Подъездная магистраль (Запад)', status: 'ok' as 'ok' | 'rework', note: 'Покрытие и разметка в норме ГОСТ' },
-    { id: 's2', name: 'Мостовой переход (швы и лоток)', status: 'rework' as 'ok' | 'rework', note: 'Требует устранения непровара и лотка' },
-    { id: 's3', name: 'Восточный участок (уклон и ровность)', status: 'rework' as 'ok' | 'rework', note: 'Требует повторной прокатки и нивелировки' },
+    {
+      id: 's1',
+      name: 'Подъездная магистраль (Запад)',
+      status: (isExp ? 'rework' : 'ok') as 'ok' | 'rework',
+      note: isExp ? 'Требует перенанесения разметки (95 < 150 мкд/лк)' : 'Покрытие и разметка в норме ГОСТ',
+    },
+    {
+      id: 's2',
+      name: 'Мостовой переход (швы и опоры)',
+      status: 'rework' as 'ok' | 'rework',
+      note: isExp ? 'Требует восстановления защитного слоя бетона и сопряжения' : 'Требует устранения непровара и лотка',
+    },
+    {
+      id: 's3',
+      name: 'Восточный участок (уклон и ровность)',
+      status: (isBeg ? 'ok' : 'rework') as 'ok' | 'rework',
+      note: isBeg ? 'Покрытие принято с первого предъявления ✓' : 'Требует повторной прокатки и нивелировки',
+    },
   ];
 
   let verdictIssued = false;
@@ -943,7 +1149,7 @@ function qualityTask5(ctx: TaskContext): TaskController {
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
             summary: 'Нельзя подписывать положительное заключение, пока не исполнены предписания!',
-            why: 'Сначала подрядчик обязан устранить все выявленные нарушения на мосту и восточном участке.',
+            why: 'Сначала подрядчик обязан устранить все выявленные нарушения на проблемных секторах.',
             practice: 'Акт ввода в эксплуатацию подписывается только после 100% закрытия всех замечаний технадзора.',
           });
           return;
@@ -981,16 +1187,17 @@ function qualityTask5(ctx: TaskContext): TaskController {
       ctx.world.setTrafficEnabled(false);
       ctx.world.focusCamera('overview');
       sync3D();
+      const reworkCount = sectors.filter((s) => s.status === 'rework').length;
       ctx.setHeader(
         'ЗАДАНИЕ 5 ИЗ 5 • ЗАКЛЮЧЕНИЕ О КАЧЕСТВЕ',
-        'Выдай итоговое заключение о качестве',
+        isExp ? 'Полная приёмка всех 3 секторов трассы' : 'Выдай итоговое заключение о качестве',
         'Проконтролируйте устранение замечаний по результатам прошлых проверок и подпишите итоговое заключение.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Сначала нажмите «Исполнить предписание и перепроверить» на двух красных секторах, затем подпишите заключение.');
+      ctx.registerHint(() => `Сначала нажмите «Исполнить предписание и перепроверить» на всех красных секторах (${reworkCount}), затем подпишите заключение.`);
       ctx.setSiteStatus({
         stageTitle: 'Итоговая приёмка • Проверка предписаний',
-        message: 'Два сектора трассы ожидают подтверждения доработки перед подписанием заключения.',
+        message: `Секторов на доработке: ${reworkCount}. Закройте предписания перед подписанием акта.`,
         nextHint: 'Устраните замечания и подпишите заключение.',
         tone: 'warn',
       });

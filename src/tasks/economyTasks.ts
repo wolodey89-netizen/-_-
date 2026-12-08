@@ -13,7 +13,10 @@ import {
 // ЗАДАНИЕ 1: «Закупка материалов» (Ограниченный бюджет + 3 лота поставщиков)
 // ============================================================================
 function economyTask1(ctx: TaskContext): TaskController {
-  const budgetLimit = ctx.difficulty === 'expert' ? 3_850_000 : ctx.difficulty === 'beginner' ? 4_400_000 : 4_100_000;
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+  const budgetLimit = isBeg ? 2_650_000 : isExp ? 4_350_000 : 4_100_000;
+  const maxAllowedDays = isExp ? 3 : 5;
 
   interface SupplierOffer {
     id: string;
@@ -32,7 +35,7 @@ function economyTask1(ctx: TaskContext): TaskController {
     offers: SupplierOffer[];
   }
 
-  const lots: MaterialLot[] = [
+  const allLots: MaterialLot[] = [
     {
       id: 'gravel',
       title: '1. Щебень гранитный фр. 20–40',
@@ -66,7 +69,20 @@ function economyTask1(ctx: TaskContext): TaskController {
         { id: 'c_vip', name: '«МостЛюкс»', total: 1_780_000, days: 2, gost: true, note: 'ГОСТ 100%, наценка' },
       ],
     },
+    {
+      id: 'safety',
+      title: '4. Барьерные ограждения и знаки',
+      volume: '1 комплект',
+      selectedId: 's_slow',
+      offers: [
+        { id: 's_cheap', name: '«МеталлСтрой»', total: 420_000, days: 2, gost: false, note: 'Без оцинковки ГОСТ' },
+        { id: 's_slow', name: '«ЮгБарьер»', total: 510_000, days: 5, gost: true, note: 'ГОСТ 100%, но 5 дней' },
+        { id: 's_mid', name: '«АвтодорЗнак»', total: 560_000, days: 3, gost: true, note: 'ГОСТ 100%, 3 дня' },
+      ],
+    },
   ];
+
+  const lots: MaterialLot[] = isBeg ? allLots.slice(0, 2) : isExp ? allLots : allLots.slice(0, 3);
 
   let done = false;
 
@@ -81,12 +97,12 @@ function economyTask1(ctx: TaskContext): TaskController {
   const syncHQ = () => {
     const { totalSum, maxDays, allGost } = getSummary();
     const over = totalSum > budgetLimit;
-    const status = done ? 'healthy' : over ? 'overrun' : !allGost || maxDays > 5 ? 'warning' : 'healthy';
+    const status = done ? 'healthy' : over ? 'overrun' : !allGost || maxDays > maxAllowedDays ? 'warning' : 'healthy';
     ctx.world.setEconomyState({
       budgetPct: Math.max(20, Math.min(100, Math.round((budgetLimit / Math.max(totalSum, 1)) * 78))),
       status,
       headline: `${(totalSum / 1_000_000).toFixed(2)} / ${(budgetLimit / 1_000_000).toFixed(2)} млн ₽`,
-      subline: !allGost ? 'Есть поставка ниже ГОСТ!' : maxDays > 5 ? `Доставка ${maxDays} дн. (> 5)` : `Срок ${maxDays} дн. • ГОСТ`,
+      subline: !allGost ? 'Есть поставка ниже ГОСТ!' : maxDays > maxAllowedDays ? `Доставка ${maxDays} дн. (> ${maxAllowedDays})` : `Срок ${maxDays} дн. • ГОСТ`,
       supplyLevel: allGost && !over ? 3 : 2,
     });
   };
@@ -99,14 +115,14 @@ function economyTask1(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'подберите поставщиков по 3 позициям так, чтобы уложиться в бюджет, срок до 5 дней и стандарт ГОСТ.'
+      `подберите поставщиков по ${lots.length} позициям так, чтобы уложиться в бюджет, срок до ${maxAllowedDays} дней и стандарт ГОСТ.`
     );
 
     const bar = document.createElement('div');
     bar.className = 'choice-meta';
     bar.innerHTML = `
       <span class="tag-pill ${inBudget ? 'green' : 'red'}">Сумма: ${totalSum.toLocaleString('ru-RU')} ₽ (лимит ${budgetLimit.toLocaleString('ru-RU')} ₽)</span>
-      <span class="tag-pill ${maxDays <= 5 && allGost ? 'green' : 'amber'}">Срок: ${maxDays} дн. • ${allGost ? 'ГОСТ ✓' : 'Есть риск ГОСТ ⚠'}</span>
+      <span class="tag-pill ${maxDays <= maxAllowedDays && allGost ? 'green' : 'amber'}">Срок: ${maxDays} дн. (≤ ${maxAllowedDays}) • ${allGost ? 'ГОСТ ✓' : 'Есть риск ГОСТ ⚠'}</span>
     `;
     ctx.container.appendChild(bar);
 
@@ -143,7 +159,7 @@ function economyTask1(ctx: TaskContext): TaskController {
 
     if (!done) {
       addActionButton(ctx.actionsEl, 'ОФОРМИТЬ ЗАКУПКУ МАТЕРИАЛОВ', 'btn-primary', () => {
-        if (inBudget && maxDays <= 5 && allGost) {
+        if (inBudget && maxDays <= maxAllowedDays && allGost) {
           done = true;
           syncHQ();
           const bonus = !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
@@ -170,7 +186,7 @@ function economyTask1(ctx: TaskContext): TaskController {
           const issues: string[] = [];
           if (!inBudget) issues.push(`превышен бюджет (${totalSum.toLocaleString('ru-RU')} ₽ > ${budgetLimit.toLocaleString('ru-RU')} ₽)`);
           if (!allGost) issues.push('выбран несертифицированный материал ниже ГОСТ');
-          if (maxDays > 5) issues.push(`срок доставки ${maxDays} дн. срывает график (> 5 дн.)`);
+          if (maxDays > maxAllowedDays) issues.push(`срок доставки ${maxDays} дн. срывает график (> ${maxAllowedDays} дн.)`);
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
             summary: `Закупка отклонена: ${issues.join('; ')}.`,
@@ -197,15 +213,25 @@ function economyTask1(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('depot');
       ctx.setHeader(
         'ЗАДАНИЕ 1 ИЗ 5 • ЗАКУПКА МАТЕРИАЛОВ',
-        'Закупи материалы при ограниченном бюджете',
-        `Выберите поставщиков по 3 позициям в пределах лимита ${budgetLimit.toLocaleString('ru-RU')} ₽, сроком до 5 дней и строго по ГОСТ.`
+        isBeg
+          ? 'Закупка базовых материалов (2 лота)'
+          : isExp
+            ? 'Тендер на 4 лота в сжатый срок (≤ 3 дн.)'
+            : 'Закупи материалы при ограниченном бюджете',
+        `Выберите поставщиков по ${lots.length} позициям в пределах лимита ${budgetLimit.toLocaleString('ru-RU')} ₽, сроком до ${maxAllowedDays} дней и строго по ГОСТ.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Оптимальный баланс цены и ГОСТа: «ДонЩебень» (850 тыс.), АО «ДонАсфальт» (1 560 тыс.) и «РостовЖБИ» (1 350 тыс.) = 3 760 000 ₽.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Оптимальный выбор: «ДонЩебень» (850 тыс.) и АО «ДонАсфальт» (1 560 тыс.) = 2 410 000 ₽.'
+          : isExp
+            ? 'Выберите по ГОСТ и ≤3 дн.: «ДонЩебень» (850), «ДонАсфальт» (1 560), «РостовЖБИ» (1 350) и «АвтодорЗнак» (560) = 4 320 000 ₽.'
+            : 'Оптимальный баланс цены и ГОСТа: «ДонЩебень» (850 тыс.), АО «ДонАсфальт» (1 560 тыс.) и «РостовЖБИ» (1 350 тыс.) = 3 760 000 ₽.'
+      );
       syncHQ();
       ctx.setSiteStatus({
         stageTitle: 'Штаб стройки • Тендер на материалы',
-        message: 'Перед вами заявки поставщиков на щебень, асфальт и бетон.',
+        message: `Перед вами заявки поставщиков по ${lots.length} лотам.`,
         nextHint: 'Выберите оптимальные предложения по каждому лоту.',
         tone: 'info',
       });
@@ -213,9 +239,10 @@ function economyTask1(ctx: TaskContext): TaskController {
       render();
     },
     forceComplete: () => {
-      lots[0].selectedId = 'g_mid';
-      lots[1].selectedId = 'a_mid';
-      lots[2].selectedId = 'c_mid';
+      lots.forEach((l) => {
+        const mid = l.offers.find((o) => o.id.endsWith('_mid')) ?? l.offers[1];
+        l.selectedId = mid.id;
+      });
       syncHQ();
       ctx.applyDelta({ budget: 12, schedule: 8, quality: 6 }, 100);
       ctx.onTaskComplete();
@@ -227,6 +254,9 @@ function economyTask1(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 2: «Проверь накладные» (Интерактивный документ ТТН/КС-2 с ошибками)
 // ============================================================================
 function economyTask2(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface InvoiceLine {
     id: string;
     doc: string;
@@ -238,7 +268,7 @@ function economyTask2(ctx: TaskContext): TaskController {
     flagged: boolean;
   }
 
-  const lines: InvoiceLine[] = [
+  const specialistLines: InvoiceLine[] = [
     {
       id: 'inv1',
       doc: 'ТТН №104',
@@ -301,7 +331,72 @@ function economyTask2(ctx: TaskContext): TaskController {
     },
   ];
 
+  const expertLines: InvoiceLine[] = [
+    {
+      id: 'einv1',
+      doc: 'ТТН №210',
+      item: 'Арматура А500С для опор',
+      calc: '15 т × 68 000 ₽',
+      total: '1 020 000 ₽',
+      isError: false,
+      why: '15 × 68 000 = 1 020 000 ₽ — полностью соответствует спецификации.',
+      flagged: false,
+    },
+    {
+      id: 'einv2',
+      doc: 'ТТН №211',
+      item: 'Смесь ЩМА-20 (с НДС)',
+      calc: '120 т × 5 400 ₽',
+      total: '718 000 ₽',
+      isError: true,
+      why: 'Ошибка умножения: 120 × 5 400 = 648 000 ₽, а выставлено 718 000 ₽ (+70 000 ₽ приписка)!',
+      flagged: false,
+    },
+    {
+      id: 'einv3',
+      doc: 'КС-2 №18',
+      item: 'Монтаж балок краном (по акту 3 смены)',
+      calc: '5 смен × 48 000 ₽',
+      total: '240 000 ₽',
+      isError: true,
+      why: 'В табеле и акте подтверждено только 3 смены, а в расчёт включено 5 смен (+96 000 ₽ завышение)!',
+      flagged: false,
+    },
+    {
+      id: 'einv4',
+      doc: 'ТТН №213',
+      item: 'Геотекстиль дорнит 300',
+      calc: '2 500 м² × 140 ₽',
+      total: '350 000 ₽',
+      isError: false,
+      why: '2 500 × 140 = 350 000 ₽ — расчёт точен.',
+      flagged: false,
+    },
+    {
+      id: 'einv5',
+      doc: 'ТТН №214',
+      item: 'Битум БНД 60/90 (партия №4)',
+      calc: '12 т × 42 000 ₽',
+      total: '504 000 ₽',
+      isError: false,
+      why: '12 × 42 000 = 504 000 ₽ — партия подтверждена паспортом.',
+      flagged: false,
+    },
+    {
+      id: 'einv6',
+      doc: 'ТТН №214-Д',
+      item: 'Битум БНД 60/90 (партия №4, копия)',
+      calc: '12 т × 42 000 ₽',
+      total: '504 000 ₽',
+      isError: true,
+      why: 'Повторное предъявление ТТН №214 на ту же партию битума — риск двойной оплаты 504 000 ₽!',
+      flagged: false,
+    },
+  ];
+
+  const lines: InvoiceLine[] = isBeg ? specialistLines.slice(0, 4) : isExp ? expertLines : specialistLines;
   const targetErrors = lines.filter((l) => l.isError).length;
+  const savedLabel = isBeg ? '328 000 ₽' : isExp ? '670 000 ₽' : '378 000 ₽';
 
   const syncAudit = () => {
     const fixed = lines.filter((l) => l.isError && l.flagged).length;
@@ -309,7 +404,7 @@ function economyTask2(ctx: TaskContext): TaskController {
       budgetPct: ctx.getMetrics().budget,
       status: fixed === targetErrors ? 'healthy' : fixed === 0 ? 'overrun' : 'warning',
       headline: fixed === targetErrors ? 'Накладные проверены ✓' : `Найдено ошибок: ${fixed}/${targetErrors}`,
-      subline: fixed === targetErrors ? 'Сэкономлено 378 000 ₽' : 'Сверьте строки ТТН и КС-2',
+      subline: fixed === targetErrors ? `Сэкономлено ${savedLabel}` : 'Сверьте строки ТТН и КС-2',
       supplyLevel: 3,
       invoiceAlert: fixed < targetErrors,
     });
@@ -350,19 +445,20 @@ function economyTask2(ctx: TaskContext): TaskController {
           syncAudit();
           ctx.audio.play(isAll ? 'success' : 'place');
           const bonus = isAll && !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
-          ctx.applyDelta({ budget: 5, quality: 3 }, 35 + bonus);
+          const basePts = isBeg ? 50 : 35;
+          ctx.applyDelta({ budget: 5, quality: 3 }, basePts + bonus);
           ctx.setSiteStatus({
             stageTitle: isAll ? 'Аудит накладных завершён!' : `Аудит документов • ${nowFound}/${targetErrors}`,
             message: isAll
-              ? 'Все 3 ошибки в накладных выявлены и отмечены штампом — переплата 378 000 ₽ предотвращена.'
+              ? `Все ${targetErrors} ошибки в накладных выявлены — переплата ${savedLabel} предотвращена.`
               : `Отмечено нарушение в документе ${l.doc}.`,
             tone: isAll ? 'ok' : 'info',
           });
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: isAll
-              ? `Все ${targetErrors} нарушения в накладных выявлены (+${35 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
-              : `Найдено нарушение в ${l.doc} (${nowFound}/${targetErrors}, +35 очков).`,
+              ? `Все ${targetErrors} нарушения в накладных выявлены (+${basePts + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`
+              : `Найдено нарушение в ${l.doc} (${nowFound}/${targetErrors}, +${basePts} очков).`,
             why: l.why,
             practice: 'Бухгалтер-ревизор проверяет арифметику, сверяет номера актов КС-2 и наличие первичных накладных перед оплатой.',
           });
@@ -396,15 +492,21 @@ function economyTask2(ctx: TaskContext): TaskController {
       syncAudit();
       ctx.setHeader(
         'ЗАДАНИЕ 2 ИЗ 5 • АУДИТ ДОКУМЕНТОВ',
-        'Проверь строительные накладные',
-        'Изучите реестр накладных ТТН и актов КС-2 и нажмите на строки, где допущены ошибки расчёта или дубликаты.'
+        isBeg ? 'Найди 2 ошибки в накладных' : isExp ? 'Ревизия реестра КС-2 и ТТН (усложнённый)' : 'Проверь строительные накладные',
+        `Изучите реестр накладных ТТН и актов КС-2 и нажмите на ${targetErrors} строки с ошибками расчёта или дубликатами.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Проверьте умножение (количество × цену) в ТТН №105, ТТН №109 и сравните КС-2 №12 с №12-Д.');
+      ctx.registerHint(() =>
+        isBeg
+          ? 'Ошибки в ТТН №105 (100×7500 ≠ 950000) и в дубликате КС-2 №12-Д.'
+          : isExp
+            ? 'Проверьте ТТН №211 (120×5400=648 тыс.), КС-2 №18 (3 смены вместо 5) и дубликат ТТН №214-Д.'
+            : 'Проверьте умножение (количество × цену) в ТТН №105, ТТН №109 и сравните КС-2 №12 с №12-Д.'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Штаб стройки • Проверка накладных',
         message: 'В штаб поступил реестр актов и накладных. Красный индикатор сигнализирует о переплате.',
-        nextHint: 'Найдите 3 ошибочные строки в документе.',
+        nextHint: `Найдите ${targetErrors} ошибочные строки в документе.`,
         tone: 'warn',
       });
       ctx.showMentor('Внимательно перемножьте количество на цену и проверьте, не выставлена ли одна работа дважды!');
@@ -425,10 +527,13 @@ function economyTask2(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 3: «Спаси бюджет» (Рост цен / доп. работы -> перераспределение)
 // ============================================================================
 function economyTask3(ctx: TaskContext): TaskController {
-  // Unexpected crisis: +10M needed for bitumen price hike & storm drainage
-  const totalBudget = 100;
-  const minMaterials = ctx.difficulty === 'expert' ? 48 : 45; // raised due to price hike!
-  const minDrainage = ctx.difficulty === 'expert' ? 12 : 10; // extra storm work!
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const totalBudget = isBeg ? 110 : 100;
+  const minMaterials = isExp ? 50 : isBeg ? 42 : 45;
+  const minDrainage = isExp ? 12 : isBeg ? 8 : 10;
+  const minMachinery = isExp ? 20 : 18;
   const alloc = {
     materials: 40,
     machinery: 25,
@@ -444,7 +549,7 @@ function economyTask3(ctx: TaskContext): TaskController {
       sum === totalBudget &&
       alloc.materials >= minMaterials &&
       alloc.drainage >= minDrainage &&
-      alloc.machinery >= 18 &&
+      alloc.machinery >= minMachinery &&
       tarpsProtected;
 
     ctx.world.setEconomyState({
@@ -464,7 +569,7 @@ function economyTask3(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      `из-за ливня и роста цен на битум статья «Материалы» выросла минимум до ${minMaterials} млн ₽, а на водоотвод нужно от ${minDrainage} млн ₽. Сократите накладные расходы и уложитесь ровно в 100 млн ₽.`
+      `из-за ливня и роста цен статья «Материалы» выросла минимум до ${minMaterials} млн ₽, водоотвод — от ${minDrainage} млн ₽, техника — от ${minMachinery} млн ₽. Уложитесь ровно в ${totalBudget} млн ₽.`
     );
 
     const status = document.createElement('div');
@@ -494,8 +599,8 @@ function economyTask3(ctx: TaskContext): TaskController {
     const sliders: { key: keyof typeof alloc; label: string; min: number; max: number; hint: string }[] = [
       { key: 'materials', label: 'Материалы (новая цена)', min: 30, max: 60, hint: `≥ ${minMaterials} млн` },
       { key: 'drainage', label: 'Доп. водоотвод (ливень)', min: 0, max: 25, hint: `≥ ${minDrainage} млн` },
-      { key: 'machinery', label: 'Техника и ГСМ', min: 15, max: 35, hint: '≥ 18 млн' },
-      { key: 'admin', label: 'Офис и прочие траты (можно урезать)', min: 5, max: 25, hint: '5–17 млн' },
+      { key: 'machinery', label: 'Техника и ГСМ', min: 15, max: 35, hint: `≥ ${minMachinery} млн` },
+      { key: 'admin', label: 'Офис и прочие траты (можно урезать)', min: 5, max: 25, hint: 'остаток' },
     ];
 
     for (const s of sliders) {
@@ -529,7 +634,7 @@ function economyTask3(ctx: TaskContext): TaskController {
         const okSum = sum === totalBudget;
         const okMat = alloc.materials >= minMaterials;
         const okDrain = alloc.drainage >= minDrainage;
-        const okMach = alloc.machinery >= 18;
+        const okMach = alloc.machinery >= minMachinery;
         if (okSum && okMat && okDrain && okMach && tarpsProtected) {
           done = true;
           syncCrisis();
@@ -554,14 +659,14 @@ function economyTask3(ctx: TaskContext): TaskController {
           ctx.applyDelta({ budget: scaledMetricPenalty(ctx, -3) }, -scaledPenalty(ctx, 10));
           const errs: string[] = [];
           if (!tarpsProtected) errs.push('не укрыт склад от дождя');
-          if (!okSum) errs.push(`сумма ${sum} млн ≠ 100 млн`);
+          if (!okSum) errs.push(`сумма ${sum} млн ≠ ${totalBudget} млн`);
           if (!okMat) errs.push(`на материалы нужно минимум ${minMaterials} млн`);
           if (!okDrain) errs.push(`на водоотвод нужно минимум ${minDrainage} млн`);
-          if (!okMach) errs.push('на технику нужно минимум 18 млн');
+          if (!okMach) errs.push(`на технику нужно минимум ${minMachinery} млн`);
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
             summary: `План не сбалансирован: ${errs.join(', ')}.`,
-            why: 'Нельзя недофинансировать ключевые материалы и технику или превысить общий потолок в 100 млн ₽.',
+            why: `Нельзя недофинансировать ключевые материалы и технику или превысить общий потолок в ${totalBudget} млн ₽.`,
             practice: 'Сократите административные траты, чтобы усилить производственные статьи.',
           });
         }
@@ -581,15 +686,19 @@ function economyTask3(ctx: TaskContext): TaskController {
       syncCrisis();
       ctx.setHeader(
         'ЗАДАНИЕ 3 ИЗ 5 • АНТИКРИЗИСНОЕ ПЛАНИРОВАНИЕ',
-        'Спаси бюджет при росте цен и ливне',
-        'Битум подорожал, а дождь требует срочного водоотвода. Укройте склад и перераспределите статьи в пределах 100 млн ₽.'
+        isBeg
+          ? 'Перераспредели бюджет после дождя (110 млн ₽)'
+          : isExp
+            ? 'Двойной шок цен и ливень (100 млн ₽)'
+            : 'Спаси бюджет при росте цен и ливне',
+        `Битум подорожал, а дождь требует срочного водоотвода. Укройте склад и перераспределите статьи в пределах ${totalBudget} млн ₽.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => `Укройте склад, поставьте Материалы=${minMaterials}–50, Водоотвод=${minDrainage}, Техника=20–24, а Офис снизьте до 10–14, чтобы сумма стала ровно 100.`);
+      ctx.registerHint(() => `Укройте склад, поставьте Материалы=${minMaterials}, Водоотвод=${minDrainage}, Техника=${minMachinery}, а Офис=${totalBudget - minMaterials - minDrainage - minMachinery} млн ₽.`);
       ctx.setSiteStatus({
         stageTitle: 'Штаб стройки • Чрезвычайная ситуация!',
         message: 'Пошёл ливень и выросли цены на битум! Перебалансируйте бюджет.',
-        nextHint: 'Укройте склад и распределите ровно 100 млн ₽.',
+        nextHint: `Укройте склад и распределите ровно ${totalBudget} млн ₽.`,
         tone: 'warn',
       });
       ctx.showMentor('Урежьте офисные траты, чтобы спасти закупку материалов и защитить стройплощадку от ливня!');
@@ -609,8 +718,11 @@ function economyTask3(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 4: «Управляй финансами» (Интерактивная таблица доходов и расходов)
 // ============================================================================
 function economyTask4(ctx: TaskContext): TaskController {
-  const incomeContract = 120; // mln
-  const incomeBonus = 10; // mln if quality & schedule stay high
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const incomeContract = isBeg ? 125 : isExp ? 120 : 120;
+  const incomeBonus = isExp ? 6 : 10;
   const rows: { id: string; name: string; cost: number; minCost: number; desc: string }[] = [
     { id: 'earth', name: 'Земляные работы и дренаж', cost: 22, minCost: 18, desc: 'Мин. норма: 18 млн ₽' },
     { id: 'pavement', name: 'Дорожная одежда и асфальт', cost: 42, minCost: 36, desc: 'Мин. норма: 36 млн ₽' },
@@ -620,7 +732,7 @@ function economyTask4(ctx: TaskContext): TaskController {
   ];
 
   let done = false;
-  const targetMargin = ctx.difficulty === 'expert' ? 8 : 4;
+  const targetMargin = isExp ? 8 : isBeg ? 2 : 4;
 
   const calcTotals = () => {
     const totalExp = rows.reduce((s, r) => s + r.cost, 0);
@@ -705,7 +817,7 @@ function economyTask4(ctx: TaskContext): TaskController {
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Баланс доходов и расходов сведён (+${pts} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: `Сократив непроизводственные издержки на логистику и прочие траты, вы получили положительное сальдо +${balance} млн ₽ при полном финансировании стройки.`,
+            why: `Сократив непроизводственные издержки, вы получили положительное сальдо +${balance} млн ₽ при полном финансировании стройки.`,
             practice: 'Управленческий учёт (БДР) позволяет экономисту видеть финансовый результат объекта в реальном времени.',
           });
           render();
@@ -734,11 +846,19 @@ function economyTask4(ctx: TaskContext): TaskController {
       syncTable3D();
       ctx.setHeader(
         'ЗАДАНИЕ 4 ИЗ 5 • УПРАВЛЕНИЕ ФИНАНСАМИ',
-        'Управляй таблицей доходов и расходов',
+        isBeg
+          ? 'Сведи базовый бюджет проекта (+2 млн ₽)'
+          : isExp
+            ? 'Жёсткий баланс при сниженной выручке'
+            : 'Управляй таблицей доходов и расходов',
         `Оптимизируйте статьи расходов кнопками ±2 млн ₽ так, чтобы сальдо стало ≥ +${targetMargin} млн ₽, не опуская статьи ниже минимальной нормы.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Снизьте «Логистика и перерасходы» до 10–12 млн и «Непредвиденные издержки» до 6–8 млн — этого хватит для положительного баланса!');
+      ctx.registerHint(() =>
+        isExp
+          ? 'Снизьте логистику до 8 млн, непредвиденные до 6 млн, земляные до 18 млн и дорожную одежду до 40 млн — выйдете на сальдо ≥ +8 млн!'
+          : 'Снизьте «Логистика и перерасходы» до 10–12 млн и «Непредвиденные издержки» до 6–8 млн — этого хватит для положительного баланса!'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Финансовый штаб • Дефицит бюджета',
         message: 'Текущие расходы превышают доходы! Скорректируйте таблицу расходов.',
@@ -749,7 +869,9 @@ function economyTask4(ctx: TaskContext): TaskController {
       render();
     },
     forceComplete: () => {
-      rows[3].cost = 10;
+      rows[0].cost = 18;
+      rows[1].cost = 40;
+      rows[3].cost = 8;
       rows[4].cost = 6;
       syncTable3D();
       ctx.applyDelta({ budget: 12, quality: 6, reliability: 6 }, 100);
@@ -762,32 +884,84 @@ function economyTask4(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 5: «Финансовый отчёт» (Итоговый отчёт и оценка эффективности)
 // ============================================================================
 function economyTask5(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+  const savedAudit = isBeg ? '328 тыс. ₽' : isExp ? '670 тыс. ₽' : '378 тыс. ₽';
+
   let selectedConclusion = '';
   let done = false;
 
-  const conclusions = [
-    {
-      id: 'overspend',
-      title: 'Проект убыточен, бюджет исчерпан',
-      desc: 'Зафиксировать перерасход и запросить дотацию.',
-      ok: false,
-      why: 'На самом деле вы выявили переплату в накладных (378 тыс. ₽), спасли склад от ливня и вывели бюджет в профицит!',
-    },
-    {
-      id: 'optimal',
-      title: 'Высокая эффективность: экономия + профицит баланса',
-      desc: 'Госконтракт выполнен в лимите сметы, накладные проверены, резерв сработал.',
-      ok: true,
-      why: 'Все финансовые показатели проекта положительны: закупка по ГОСТ в лимите, аудит без переплат и положительное сальдо.',
-    },
-    {
-      id: 'freeze',
-      title: 'Заморозить финальное финансирование объекта',
-      desc: 'Остановить расчёты с подрядчиками до следующего года.',
-      ok: false,
-      why: 'Заморозка расчётов сорвёт открытие готовой магистрали.',
-    },
-  ];
+  const conclusions = isBeg
+    ? [
+        {
+          id: 'overspend',
+          title: 'Проект убыточен, бюджет исчерпан',
+          desc: 'Зафиксировать перерасход и запросить дополнительное финансирование.',
+          ok: false,
+          why: `На самом деле вы выявили переплату в накладных (${savedAudit}), спасли склад от ливня и вывели бюджет в плюс!`,
+        },
+        {
+          id: 'optimal',
+          title: 'Высокая эффективность: экономия + положительный баланс',
+          desc: 'Смета выполнена без перерасхода, накладные проверены, объект готов.',
+          ok: true,
+          why: 'Все финансовые показатели проекта положительны: закупка по ГОСТ в лимите, аудит без переплат и положительное сальдо.',
+        },
+      ]
+    : isExp
+      ? [
+          {
+            id: 'overspend',
+            title: 'Зафиксировать дефицит и запросить дотацию из резерва',
+            desc: 'Списать перерасход по смете на внешнюю инфляцию.',
+            ok: false,
+            why: `По итогам аудита (${savedAudit} экономии) и баланса БДР проект вышел в уверенный профицит — дотация не нужна!`,
+          },
+          {
+            id: 'bonus_trap',
+            title: 'Выплатить весь профицит в премии до закрытия гарантийных обязательств',
+            desc: 'Распределить экономию немедленно, не формируя гарантийный фонд.',
+            ok: false,
+            why: 'По госконтракту I категории часть профицита обязана остаться в гарантийном резерве до завершения приёмки КС-3.',
+          },
+          {
+            id: 'optimal',
+            title: 'Подтвердить целевое исполнение сметы, зарезервировать гарантийный фонд и закрыть КС-3',
+            desc: 'Закупка по ГОСТ в 3-дневный срок, аудит −670 тыс. ₽ и маржа ≥ +8 млн ₽.',
+            ok: true,
+            why: 'Грамотное закрытие госконтракта подтверждает целевое расходование средств и страхует гарантийный период.',
+          },
+          {
+            id: 'freeze',
+            title: 'Заморозить финальные расчёты с поставщиками до следующего квартала',
+            desc: 'Приостановить оплату подтверждённых актов КС-2.',
+            ok: false,
+            why: 'Задержка оплаты по проверенным актам повлечёт неустойки и сорвёт ввод магистрали.',
+          },
+        ]
+      : [
+          {
+            id: 'overspend',
+            title: 'Проект убыточен, бюджет исчерпан',
+            desc: 'Зафиксировать перерасход и запросить дотацию.',
+            ok: false,
+            why: `На самом деле вы выявили переплату в накладных (${savedAudit}), спасли склад от ливня и вывели бюджет в профицит!`,
+          },
+          {
+            id: 'optimal',
+            title: 'Высокая эффективность: экономия + профицит баланса',
+            desc: 'Госконтракт выполнен в лимите сметы, накладные проверены, резерв сработал.',
+            ok: true,
+            why: 'Все финансовые показатели проекта положительны: закупка по ГОСТ в лимите, аудит без переплат и положительное сальдо.',
+          },
+          {
+            id: 'freeze',
+            title: 'Заморозить финальное финансирование объекта',
+            desc: 'Остановить расчёты с подрядчиками до следующего года.',
+            ok: false,
+            why: 'Заморозка расчётов сорвёт открытие готовой магистрали.',
+          },
+        ];
 
   const render = () => {
     ctx.container.innerHTML = '';
@@ -801,7 +975,7 @@ function economyTask5(ctx: TaskContext): TaskController {
       <div class="invoice-header"><span>📊 СВОДНЫЙ ФИНАНСОВЫЙ ОТЧЁТ</span><span class="tag-pill green">Эффективность: ${effPct}%</span></div>
       <div class="choice-meta" style="padding:4px 2px;">
         <span>✓ Закупка: в пределах лимита</span>
-        <span>✓ Аудит накладных: −378 тыс. ₽ приписок</span>
+        <span>✓ Аудит накладных: −${savedAudit} приписок</span>
         <span>✓ Бюджет: ${metrics.budget}%</span>
         <span>✓ Сроки: ${metrics.schedule}%</span>
       </div>
@@ -891,11 +1065,19 @@ function economyTask5(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('depot');
       ctx.setHeader(
         'ЗАДАНИЕ 5 ИЗ 5 • ИТОГОВЫЙ ОТЧЁТ',
-        'Составь финансовый отчёт проекта',
+        isBeg
+          ? 'Подпиши итоговый отчёт по смете'
+          : isExp
+            ? 'Защити отчёт КС-3 перед заказчиком'
+            : 'Составь финансовый отчёт проекта',
         'Оцените итоговые результаты сметы, аудита и баланса и подпишите финансовый отчёт.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Так как все сметы сведены с экономией, а нарушения в накладных устранены — выберите вывод «Высокая эффективность: экономия + профицит баланса».');
+      ctx.registerHint(() =>
+        isExp
+          ? 'Выберите «Подтвердить целевое исполнение сметы, зарезервировать гарантийный фонд и закрыть КС-3» — премии без гарантийного резерва рискованны.'
+          : 'Так как все сметы сведены с экономией, а нарушения в накладных устранены — выберите вывод о высокой эффективности и положительном балансе.'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Штаб стройки • Закрытие отчёта',
         message: 'Подведены итоги закупок, проверки накладных и антикризисного бюджета.',

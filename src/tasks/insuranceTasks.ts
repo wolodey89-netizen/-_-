@@ -13,6 +13,9 @@ import {
 // ЗАДАНИЕ 1: «Оценка рисков строительного проекта» (Матрица рисков + 3D-зоны)
 // ============================================================================
 function insuranceTask1(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface RiskZone {
     id: string;
     idx: number;
@@ -24,7 +27,7 @@ function insuranceTask1(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const zones: RiskZone[] = [
+  const specialistZones: RiskZone[] = [
     {
       id: 'rz_flood',
       idx: 0,
@@ -67,6 +70,55 @@ function insuranceTask1(ctx: TaskContext): TaskController {
     },
   ];
 
+  const expertZones: RiskZone[] = [
+    {
+      id: 'rz_flood',
+      idx: 0,
+      name: 'Зона 1: Опоры моста (летний межень)',
+      pos: [0, 2.0, 0],
+      desc: 'Низкий уровень воды, риск подмыва от ливня (вероятность 25%, ущерб ~ 3.5 млн ₽)',
+      expectedLevel: 'high',
+      pickedLevel: null,
+      why: 'В летний межень угроза ледохода отсутствует — риск оценивается как высокий, но не критический.',
+    },
+    {
+      id: 'rz_crane',
+      idx: 1,
+      name: 'Зона 2: Котлован рядом с газопроводом',
+      pos: [-7.5, 3.0, -7.2],
+      desc: 'Земляные работы в 4 м от магистральной трубы (вероятность 40%, ущерб > 12 млн ₽)',
+      expectedLevel: 'critical',
+      pickedLevel: null,
+      why: 'Повреждение действующего газопровода грозит аварией с катастрофическим ущербом — это критический риск!',
+    },
+    {
+      id: 'rz_traffic',
+      idx: 2,
+      name: 'Зона 3: Ночной монтаж над скоростной трассой',
+      pos: [16.5, 1.0, 0],
+      desc: 'Перемещение балок над потоком без полного перекрытия (вероятность 42%, ущерб > 9 млн ₽)',
+      expectedLevel: 'critical',
+      pickedLevel: null,
+      why: 'Работы над живым скоростным потоком несут критический риск причинения вреда третьим лицам!',
+    },
+    {
+      id: 'rz_yard',
+      idx: 3,
+      name: 'Зона 4: Бытовой городок с охраной и ПБ',
+      pos: [-17.2, 1.2, 9.6],
+      desc: 'Бытовые риски и мелкие поломки инвентаря (вероятность 12%, ущерб ~ 300 тыс. ₽)',
+      expectedLevel: 'medium',
+      pickedLevel: null,
+      why: 'Охраняемый городок с пожарной сигнализацией имеет умеренный (средний) риск.',
+    },
+  ];
+
+  const zones: RiskZone[] = isBeg
+    ? [specialistZones[0], specialistZones[1], { ...specialistZones[3], idx: 2 }]
+    : isExp
+      ? expertZones
+      : specialistZones;
+
   let activeIdx = 0;
   let done = false;
 
@@ -74,11 +126,15 @@ function insuranceTask1(ctx: TaskContext): TaskController {
     const assessedCount = zones.filter((z) => z.pickedLevel === z.expectedLevel).length;
     ctx.world.setInsuranceState({
       visible: true,
-      zoneStates: zones.map((z) => (z.pickedLevel === z.expectedLevel ? 'assessed' : 'risk')),
-      coveragePct: 15 + assessedCount * 12,
-      status: assessedCount === 4 ? 'protected' : 'uninsured',
-      headline: `Оценка рисков: ${assessedCount}/4`,
-      subline: assessedCount === 4 ? 'Карта рисков сформирована' : 'Калибровка матрицы рисков',
+      zoneStates: [0, 1, 2, 3].map((i) => {
+        const z = zones[i];
+        if (!z) return 'assessed';
+        return z.pickedLevel === z.expectedLevel ? 'assessed' : 'risk';
+      }),
+      coveragePct: 15 + Math.round((assessedCount / zones.length) * 48),
+      status: assessedCount === zones.length ? 'protected' : 'uninsured',
+      headline: `Оценка рисков: ${assessedCount}/${zones.length}`,
+      subline: assessedCount === zones.length ? 'Карта рисков сформирована' : 'Калибровка матрицы рисков',
     });
     ctx.world.setHotspots(
       zones.map((z) => ({
@@ -105,7 +161,7 @@ function insuranceTask1(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'изучите 4 зоны риска на 3D-объекте и присвойте каждой уровень риска по матрице «Вероятность × Ущерб».'
+      `изучите ${zones.length} зоны риска на 3D-объекте и присвойте каждой уровень риска по матрице «Вероятность × Ущерб».`
     );
 
     const list = document.createElement('div');
@@ -156,7 +212,7 @@ function insuranceTask1(ctx: TaskContext): TaskController {
           ctx.audio.play('warning');
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
-            summary: `Оцените все 4 зоны риска (не заполнена: ${unpicked.name}).`,
+            summary: `Оцените все ${zones.length} зоны риска (не заполнена: ${unpicked.name}).`,
             why: 'Пропуск даже одной опасной зоны оставляет объект без страхового покрытия.',
             practice: 'Андеррайтер составляет полный реестр рисков до расчёта страховых тарифов.',
           });
@@ -172,13 +228,13 @@ function insuranceTask1(ctx: TaskContext): TaskController {
           ctx.applyDelta({ reliability: 10, budget: 6 }, 100 + bonus);
           ctx.setSiteStatus({
             stageTitle: 'Карта рисков утверждена!',
-            message: 'Все 4 опасные зоны объекта классифицированы по степени угрозы.',
+            message: `Все ${zones.length} опасные зоны объекта классифицированы по степени угрозы.`,
             tone: 'ok',
           });
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Оценка рисков завершена точно (+${100 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: 'Паводок у опор — критический риск, кран и смежная дорога — высокие риски, охраняемый склад — средний риск.',
+            why: 'Каждая зона классифицирована строго по сочетанию вероятности события и масштаба возможного ущерба.',
             practice: 'Собранная карта рисков определяет виды и лимиты страховой защиты.',
           });
           render();
@@ -212,15 +268,22 @@ function insuranceTask1(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 1 ИЗ 5 • ОЦЕНКА РИСКОВ',
-        'Оцени строительные риски объекта',
-        'Проанализируйте 4 зоны на 3D-макете стройплощадки и определите уровень риска для каждой.'
+        isBeg ? 'Оцени 3 ключевые зоны риска' : isExp ? 'Риск-аудит: газопровод и ночной монтаж' : 'Оцени строительные риски объекта',
+        `Проанализируйте ${zones.length} зоны на 3D-макете стройплощадки и определите уровень риска для каждой.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Зона 1 (Паводок > 8 млн) → Критический; Зона 2 (Кран) и Зона 3 (Трафик) → Высокий; Зона 4 (Склад) → Средний.');
+      ctx.registerHint(() =>
+        zones
+          .map(
+            (z, i) =>
+              `Зона ${i + 1} → ${z.expectedLevel === 'critical' ? 'Критический' : z.expectedLevel === 'high' ? 'Высокий' : 'Средний'}`
+          )
+          .join('; ') + '.'
+      );
       ctx.setSiteStatus({
         stageTitle: 'Страхование • Карта рисков объекта',
-        message: 'На 3D-макете подсвечены 4 опасные зоны. Оцените уровень риска каждой.',
-        nextHint: 'Выберите уровень риска для всех 4 зон.',
+        message: `На 3D-макете подсвечены ${zones.length} опасные зоны. Оцените уровень риска каждой.`,
+        nextHint: `Выберите уровень риска для всех ${zones.length} зон.`,
         tone: 'info',
       });
       ctx.showMentor('Страховой специалист начинает не со сметы, а с карты рисков — оцените, где стройке грозит наибольший ущерб!');
@@ -243,6 +306,9 @@ function insuranceTask1(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 2: «Выбор подходящих видов страховой защиты» (Портфель полисов в бюджете)
 // ============================================================================
 function insuranceTask2(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface PolicyProduct {
     id: string;
     name: string;
@@ -254,14 +320,14 @@ function insuranceTask2(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const maxPremium = ctx.difficulty === 'expert' ? 920 : ctx.difficulty === 'beginner' ? 1100 : 1000;
+  const maxPremium = isExp ? 1050 : isBeg ? 1150 : 1000;
 
-  const products: PolicyProduct[] = [
+  const baseProducts: PolicyProduct[] = [
     {
       id: 'p_smr',
       name: 'СМР: Страхование строительно-монтажных рисков (вкл. паводок)',
       covers: 'Защищает опоры моста, пролёты и стройматериалы на площадке',
-      premium: 480,
+      premium: isExp ? 420 : 480,
       required: true,
       selected: false,
       zoneIdx: 0,
@@ -271,7 +337,7 @@ function insuranceTask2(ctx: TaskContext): TaskController {
       id: 'p_go',
       name: 'Страхование гражданской ответственности перед третьими лицами',
       covers: 'Покрывает ущерб транспорту и соседним строениям у стройки',
-      premium: 220,
+      premium: isExp ? 210 : 220,
       required: true,
       selected: false,
       zoneIdx: 2,
@@ -281,7 +347,7 @@ function insuranceTask2(ctx: TaskContext): TaskController {
       id: 'p_mach',
       name: 'Страхование строительной техники, крана и оборудования',
       covers: 'Защищает башенный кран, катки и приборы от аварий и поломки',
-      premium: 200,
+      premium: isExp ? 190 : 200,
       required: true,
       selected: false,
       zoneIdx: 1,
@@ -307,6 +373,22 @@ function insuranceTask2(ctx: TaskContext): TaskController {
     },
   ];
 
+  if (isExp) {
+    baseProducts.splice(3, 0, {
+      id: 'p_eco',
+      name: 'Экологическое страхование акватории реки и газопровода',
+      covers: 'Покрывает ликвидацию загрязнений реки и аварий в охранной зоне труб',
+      premium: 180,
+      required: true,
+      selected: false,
+      zoneIdx: 3,
+      why: 'В экспертном сценарии рядом с рекой и газопроводом экологическая ответственность обязательна!',
+    });
+  }
+
+  const products: PolicyProduct[] = isBeg ? baseProducts.slice(0, 4) : baseProducts;
+  const requiredTotal = products.filter((p) => p.required).length;
+
   let done = false;
 
   const sync3D = () => {
@@ -314,17 +396,18 @@ function insuranceTask2(ctx: TaskContext): TaskController {
     const smr = products[0].selected;
     const go = products[1].selected;
     const mach = products[2].selected;
+    const eco = isExp ? products[3].selected : smr;
     ctx.world.setInsuranceState({
       visible: true,
       zoneStates: [
         smr ? 'insured' : 'risk',
         mach ? 'insured' : 'risk',
         go ? 'insured' : 'risk',
-        smr ? 'insured' : 'risk',
+        eco ? 'insured' : 'risk',
       ],
-      coveragePct: Math.round((reqSelected / 3) * 100),
-      status: reqSelected === 3 ? 'protected' : 'uninsured',
-      headline: reqSelected === 3 ? 'Полный портфель СМР' : `Защита: ${reqSelected}/3 полисов`,
+      coveragePct: Math.round((reqSelected / requiredTotal) * 100),
+      status: reqSelected === requiredTotal ? 'protected' : 'uninsured',
+      headline: reqSelected === requiredTotal ? 'Полный портфель СМР' : `Защита: ${reqSelected}/${requiredTotal} полисов`,
       subline: `Премия: ${products.filter((p) => p.selected).reduce((s, p) => s + p.premium, 0)} тыс. ₽`,
     });
   };
@@ -337,7 +420,7 @@ function insuranceTask2(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      `сформируйте страховой портфель объекта в пределах премии ${maxPremium} тыс. ₽, закрыв все строительные риски без лишних полисов.`
+      `сформируйте страховой портфель объекта (${requiredTotal} профильных полиса) в пределах премии ${maxPremium} тыс. ₽ без лишних программ.`
     );
 
     const bar = document.createElement('div');
@@ -392,7 +475,7 @@ function insuranceTask2(ctx: TaskContext): TaskController {
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Страховой портфель сформирован оптимально (+${100 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: `Выбраны 3 профильных договора (СМР, ГО, Спецтехника) на сумму ${totalPrem} тыс. ₽ ≤ ${maxPremium} тыс. ₽.`,
+            why: `Выбраны ${requiredTotal} профильных договора на сумму ${totalPrem} тыс. ₽ ≤ ${maxPremium} тыс. ₽.`,
             practice: 'Грамотный андеррайтинг закрывает критические риски и отсекает ненужные страховки.',
           });
           render();
@@ -422,11 +505,15 @@ function insuranceTask2(ctx: TaskContext): TaskController {
       sync3D();
       ctx.setHeader(
         'ЗАДАНИЕ 2 ИЗ 5 • СТРАХОВАЯ ЗАЩИТА',
-        'Подбери программы страхования проекта',
-        `Выберите необходимые договоры страхования в рамках премии ${maxPremium} тыс. ₽ и активируйте защиту на 3D-макете.`
+        isExp ? 'Расширенный портфель: 4 полиса защиты' : 'Подбери программы страхования проекта',
+        `Выберите ${requiredTotal} необходимых договора страхования в рамках премии ${maxPremium} тыс. ₽ и активируйте защиту на 3D-макете.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Выберите первые 3 полиса: СМР (480 тыс.), Гражданская ответственность (220 тыс.) и Спецтехника (200 тыс.) = 900 тыс. ₽.');
+      ctx.registerHint(() =>
+        isExp
+          ? 'Выберите 4 полиса: СМР (420), ГО (210), Спецтехника (190) и Экологическое страхование (180) = 1 000 тыс. ₽.'
+          : 'Выберите первые 3 полиса: СМР (480 тыс.), Гражданская ответственность (220 тыс.) и Спецтехника (200 тыс.) = 900 тыс. ₽.'
+      );
       ctx.showMentor('Посмотрите, как на 3D-стройке зажигаются зелёные защитные купола при добавлении нужных полисов!');
       render();
     },
@@ -444,6 +531,9 @@ function insuranceTask2(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 3: «Анализ учебного страхового случая» (Разбор инцидента на 3D-объекте)
 // ============================================================================
 function insuranceTask3(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface IncidentFact {
     id: string;
     title: string;
@@ -454,7 +544,7 @@ function insuranceTask3(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const facts: IncidentFact[] = [
+  const specialistFacts: IncidentFact[] = [
     {
       id: 'f_mchs',
       title: 'Справка Гидрометцентра и акт МЧС',
@@ -493,6 +583,53 @@ function insuranceTask3(ctx: TaskContext): TaskController {
     },
   ];
 
+  const expertFacts: IncidentFact[] = [
+    {
+      id: 'ef_wind',
+      title: 'Справка Росгидромета о шквале 24 м/с',
+      detail: 'Ночной порыв ураганного ветра повредил стрелу башенного крана и крепления на опоре №2',
+      tag: 'Стихийное событие',
+      isInsuredLoss: true,
+      examined: false,
+      why: 'Шквалистый ветер свыше 20 м/с относится к страховым стихийным бедствиям по полису СМР и спецтехники.',
+    },
+    {
+      id: 'ef_log',
+      title: 'Журнал крановщика и акт Ростехнадзора',
+      detail: 'Монтажные работы остановлены при ветре 15 м/с, кран переведён во флюгерный режим',
+      tag: 'Регламент соблюдён',
+      isInsuredLoss: true,
+      examined: false,
+      why: 'Соблюдение инструкции по ветровой нагрузке исключает вину и грубую неосторожность страхователя.',
+    },
+    {
+      id: 'ef_repair',
+      title: 'Смета восстановительного ремонта стрелы',
+      detail: 'Прямой ущерб металлоконструкции крана и опоры подтверждён на 2 150 000 ₽',
+      tag: 'Прямой ущерб',
+      isInsuredLoss: true,
+      examined: false,
+      why: 'Подтверждённый прямой ущерб застрахованному оборудованию подлежит возмещению (с учётом франшизы и годных остатков).',
+    },
+    {
+      id: 'ef_maint',
+      title: 'Счёт за плановое ТО-2 и замену масла крана',
+      detail: 'Подрядчик включил в заявку +420 000 ₽ за плановый техосмотр по регламенту наработки',
+      tag: 'Не страховой убыток',
+      isInsuredLoss: false,
+      examined: false,
+      why: 'Затраты на плановое техническое обслуживание и естественный износ никогда не возмещаются страховкой!',
+    },
+  ];
+
+  const facts: IncidentFact[] = isBeg
+    ? [specialistFacts[0], specialistFacts[2], specialistFacts[3]]
+    : isExp
+      ? expertFacts
+      : specialistFacts;
+
+  const excludedTarget = facts.find((f) => !f.isInsuredLoss)!;
+  const directLossLabel = isBeg ? '1 200 000 ₽' : isExp ? '2 150 000 ₽' : '1 450 000 ₽';
   let excludedPicked: string | null = null;
   let done = false;
 
@@ -503,7 +640,7 @@ function insuranceTask3(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'изучите все 4 материала по штормовому инциденту на мосту, затем укажите, какая статья претензии НЕ является страховым убытком.'
+      `изучите все ${facts.length} материала по ${isExp ? 'аварии крана при шквале' : 'штормовому инциденту на мосту'}, затем укажите, какая статья претензии НЕ является страховым убытком.`
     );
 
     const list = document.createElement('div');
@@ -533,7 +670,7 @@ function insuranceTask3(ctx: TaskContext): TaskController {
     if (allExamined && !done) {
       const pickRow = document.createElement('div');
       pickRow.className = 'lab-bench';
-      pickRow.innerHTML = `<div class="dnd-section-label">Отметьте пункт, который НЕ подлежит страховому возмещению по СМР:</div><div class="mini-btn-row"></div>`;
+      pickRow.innerHTML = `<div class="dnd-section-label">Отметьте пункт, который НЕ подлежит страховому возмещению:</div><div class="mini-btn-row"></div>`;
       const row = pickRow.querySelector('.mini-btn-row')!;
       for (const f of facts) {
         const cb = document.createElement('button');
@@ -562,8 +699,8 @@ function insuranceTask3(ctx: TaskContext): TaskController {
             incidentResolved: true,
             coveragePct: 100,
             status: 'protected',
-            headline: 'Убыток: 1 450 000 ₽',
-            subline: 'Упущенная выгода отклонена',
+            headline: `Убыток: ${directLossLabel}`,
+            subline: isExp ? 'Счёт за плановое ТО отклонён' : 'Упущенная выгода отклонена',
           });
           ctx.audio.play('success');
           const bonus = !ctx.isHintUsed() ? ctx.awardCompletionBonus() : 0;
@@ -572,7 +709,7 @@ function insuranceTask3(ctx: TaskContext): TaskController {
             type: 'ok',
             summary: `Разбор страхового случая выполнен точно (+${100 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
             why: picked.why,
-            practice: 'Эксперт по урегулированию убытков чётко отделяет прямой материальный ущерб от косвенных финансовых потерь.',
+            practice: 'Эксперт по урегулированию убытков чётко отделяет прямой материальный ущерб от косвенных потерь и плановых расходов.',
           });
           render();
         } else {
@@ -582,7 +719,7 @@ function insuranceTask3(ctx: TaskContext): TaskController {
             type: 'warn',
             summary: `«${picked.title}» относится к подтверждению страхового случая!`,
             why: picked.why,
-            practice: 'Ищите в материалах дела косвенные убытки / упущенную выгоду, исключённые из покрытия.',
+            practice: 'Ищите в материалах дела расходы, не связанные с прямым аварийным ущербом.',
           });
         }
       });
@@ -605,22 +742,32 @@ function insuranceTask3(ctx: TaskContext): TaskController {
         incidentResolved: false,
         coveragePct: 75,
         status: 'claim',
-        headline: 'Инцидент: Шторм у опоры №2',
+        headline: isExp ? 'Инцидент: Шквал 24 м/с у крана' : 'Инцидент: Шторм у опоры №2',
         subline: 'Сбор доказательств и актов',
       });
       ctx.setHeader(
         'ЗАДАНИЕ 3 ИЗ 5 • СТРАХОВОЙ СЛУЧАЙ',
-        'Проанализируй страховой инцидент',
-        'На 3D-объекте прошёл ливень и повредил опалубку. Изучите материалы дела и отделите прямой ущерб от непокрываемых требований.'
+        isBeg
+          ? 'Разбери страховой случай (3 документа)'
+          : isExp
+            ? 'Расследование аварии крана при шквале'
+            : 'Проанализируй страховой инцидент',
+        isExp
+          ? 'Ураганный ветер 24 м/с повредил кран и крепления. Изучите 4 документа и отсейте нестраховые расходы подрядчика.'
+          : 'На 3D-объекте прошёл ливень и повредил опалубку. Изучите материалы дела и отделите прямой ущерб от непокрываемых требований.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Изучите все 4 документа, затем выберите «Претензия подрядчика об упущенной выгоде» — она не покрывается СМР.');
+      ctx.registerHint(() =>
+        isExp
+          ? 'Изучите все 4 документа, затем выберите «Счёт за плановое ТО-2» — регулярное обслуживание техники не относится к аварии.'
+          : `Изучите все ${facts.length} документа, затем выберите «Претензия подрядчика об упущенной выгоде» — она не покрывается СМР.`
+      );
       ctx.showMentor('Внимание на опору моста в 3D: после шторма поступило заявление о выплате — разберите каждый факт!');
       render();
     },
     forceComplete: () => {
       facts.forEach((f) => (f.examined = true));
-      excludedPicked = 'f_indirect';
+      excludedPicked = excludedTarget.id;
       done = true;
       ctx.world.setRain(false);
       ctx.applyDelta({ quality: 10, budget: 8 }, 100);
@@ -636,6 +783,9 @@ function insuranceTask3(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 4: «Проверка документов и условий договора страхования»
 // ============================================================================
 function insuranceTask4(ctx: TaskContext): TaskController {
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
   interface ClauseCheck {
     id: string;
     doc: string;
@@ -645,49 +795,120 @@ function insuranceTask4(ctx: TaskContext): TaskController {
     why: string;
   }
 
-  const clauses: ClauseCheck[] = [
-    {
-      id: 'cl_term',
-      doc: 'Раздел 2. Срок действия полиса',
-      text: 'Полис СМР действует с 01.03 по 30.11. Инцидент произошёл 14.07 — в период покрытия.',
-      isDiscrepancy: false,
-      flagged: false,
-      why: 'Срок действия договора полностью соблюдён.',
-    },
-    {
-      id: 'cl_zone',
-      doc: 'Раздел 3. Территория страхования',
-      text: 'Объект км 12–14 магистрали, включая мостовой переход через реку.',
-      isDiscrepancy: false,
-      flagged: false,
-      why: 'Повреждённая опора №2 находится на территории страхования.',
-    },
-    {
-      id: 'cl_fran',
-      doc: 'Раздел 5. Безусловная франшиза',
-      text: 'Заявитель требует 100% суммы без вычета безусловной франшизы 150 000 ₽ по договору!',
-      isDiscrepancy: true,
-      flagged: false,
-      why: 'Безусловная франшиза 150 000 ₽ всегда вычитается из каждой страховой выплаты по условиям договора.',
-    },
-    {
-      id: 'cl_notice',
-      doc: 'Раздел 7. Пакет документов',
-      text: 'Акт о случае, справка МЧС, смета на 1 450 000 ₽ поданы в 3-дневный срок (лимит — 5 дней).',
-      isDiscrepancy: false,
-      flagged: false,
-      why: 'Срок уведомления страховщика и комплект документов соответствуют договору.',
-    },
-    {
-      id: 'cl_excl',
-      doc: 'Раздел 9. Исключения из покрытия',
-      text: 'К пакету приложен счёт на договорную неустойку за просрочку перед заказчиком (+250 000 ₽)!',
-      isDiscrepancy: true,
-      flagged: false,
-      why: 'Штрафы, пени и неустойки подрядчика — прямое исключение из страхового покрытия по разделу 9.',
-    },
-  ];
+  const clauses: ClauseCheck[] = isBeg
+    ? [
+        {
+          id: 'cl_term',
+          doc: 'Раздел 2. Срок действия полиса',
+          text: 'Полис СМР действует с 01.03 по 30.11. Инцидент произошёл 14.07 — в период покрытия.',
+          isDiscrepancy: false,
+          flagged: false,
+          why: 'Срок действия договора полностью соблюдён.',
+        },
+        {
+          id: 'cl_fran',
+          doc: 'Раздел 5. Безусловная франшиза',
+          text: 'Заявитель требует 100% суммы без вычета безусловной франшизы 100 000 ₽ по договору!',
+          isDiscrepancy: true,
+          flagged: false,
+          why: 'Безусловная франшиза 100 000 ₽ всегда вычитается из страховой выплаты по условиям договора.',
+        },
+        {
+          id: 'cl_notice',
+          doc: 'Раздел 7. Пакет документов',
+          text: 'Акт о случае, справка МЧС и смета поданы вовремя (в течение 3 дней).',
+          isDiscrepancy: false,
+          flagged: false,
+          why: 'Срок уведомления страховщика и комплект документов соответствуют договору.',
+        },
+      ]
+    : isExp
+      ? [
+          {
+            id: 'ecl_term',
+            doc: 'Раздел 2. Срок и территория полиса',
+            text: 'Полис СМР + Спецтехника действует на км 12–14 магистрали. Инцидент зафиксирован 14.07.',
+            isDiscrepancy: false,
+            flagged: false,
+            why: 'Срок действия и территория страхования полностью соблюдены.',
+          },
+          {
+            id: 'ecl_fran',
+            doc: 'Раздел 5. Безусловная франшиза',
+            text: 'Заявитель не вычел безусловную франшизу 200 000 ₽ из расчёта выплаты!',
+            isDiscrepancy: true,
+            flagged: false,
+            why: 'Безусловная франшиза 200 000 ₽ обязательна к вычету при каждом страховом случае.',
+          },
+          {
+            id: 'ecl_salv',
+            doc: 'Раздел 6. Годные остатки оборудования',
+            text: 'Металлолом повреждённой секции стрелы оценён в 100 000 ₽, но не вычтен из сметы!',
+            isDiscrepancy: true,
+            flagged: false,
+            why: 'Стоимость годных остатков (100 000 ₽), остающихся у подрядчика, вычитается из страхового возмещения.',
+          },
+          {
+            id: 'ecl_notice',
+            doc: 'Раздел 7. Уведомление и акт Ростехнадзора',
+            text: 'Справка Росгидромета и акт Ростехнадзора поданы в 2-дневный срок.',
+            isDiscrepancy: false,
+            flagged: false,
+            why: 'Обязательный комплект документов представлен в установленный договором срок.',
+          },
+          {
+            id: 'ecl_excl',
+            doc: 'Раздел 9. Исключения из покрытия',
+            text: 'В расчёт включён счёт на плановое ТО-2 крана (+420 000 ₽) и неустойка заказчику!',
+            isDiscrepancy: true,
+            flagged: false,
+            why: 'Плановое техобслуживание и договорные штрафы прямо исключены из покрытия по разделу 9.',
+          },
+        ]
+      : [
+          {
+            id: 'cl_term',
+            doc: 'Раздел 2. Срок действия полиса',
+            text: 'Полис СМР действует с 01.03 по 30.11. Инцидент произошёл 14.07 — в период покрытия.',
+            isDiscrepancy: false,
+            flagged: false,
+            why: 'Срок действия договора полностью соблюдён.',
+          },
+          {
+            id: 'cl_zone',
+            doc: 'Раздел 3. Территория страхования',
+            text: 'Объект км 12–14 магистрали, включая мостовой переход через реку.',
+            isDiscrepancy: false,
+            flagged: false,
+            why: 'Повреждённая опора №2 находится на территории страхования.',
+          },
+          {
+            id: 'cl_fran',
+            doc: 'Раздел 5. Безусловная франшиза',
+            text: 'Заявитель требует 100% суммы без вычета безусловной франшизы 150 000 ₽ по договору!',
+            isDiscrepancy: true,
+            flagged: false,
+            why: 'Безусловная франшиза 150 000 ₽ всегда вычитается из каждой страховой выплаты по условиям договора.',
+          },
+          {
+            id: 'cl_notice',
+            doc: 'Раздел 7. Пакет документов',
+            text: 'Акт о случае, справка МЧС, смета на 1 450 000 ₽ поданы в 3-дневный срок (лимит — 5 дней).',
+            isDiscrepancy: false,
+            flagged: false,
+            why: 'Срок уведомления страховщика и комплект документов соответствуют договору.',
+          },
+          {
+            id: 'cl_excl',
+            doc: 'Раздел 9. Исключения из покрытия',
+            text: 'К пакету приложен счёт на договорную неустойку за просрочку перед заказчиком (+250 000 ₽)!',
+            isDiscrepancy: true,
+            flagged: false,
+            why: 'Штрафы, пени и неустойки подрядчика — прямое исключение из страхового покрытия по разделу 9.',
+          },
+        ];
 
+  const totalDiscrepancies = clauses.filter((c) => c.isDiscrepancy).length;
   let done = false;
 
   const render = () => {
@@ -697,7 +918,7 @@ function insuranceTask4(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'проверьте все 5 пунктов договора и пакета документов: отметьте ровно 2 нарушения условий договора.'
+      `проверьте все ${clauses.length} пунктов договора и пакета документов: отметьте ровно ${totalDiscrepancies} ${totalDiscrepancies === 1 ? 'нарушение' : 'нарушения'} условий договора.`
     );
 
     const sheet = document.createElement('div');
@@ -705,7 +926,7 @@ function insuranceTask4(ctx: TaskContext): TaskController {
     sheet.innerHTML = `
       <div class="invoice-header">
         <span>Договор СМР № 402-РАДК</span>
-        <span class="tag-pill ${flaggedCount === 2 ? 'green' : 'amber'}">Выявлено нарушений: ${flaggedCount} / 2</span>
+        <span class="tag-pill ${flaggedCount === totalDiscrepancies ? 'green' : 'amber'}">Выявлено нарушений: ${flaggedCount} / ${totalDiscrepancies}</span>
       </div>
     `;
 
@@ -730,7 +951,7 @@ function insuranceTask4(ctx: TaskContext): TaskController {
             type: 'warn',
             summary: `Пункт «${c.doc}» полностью соответствует договору!`,
             why: c.why,
-            practice: 'Ищите пункты, противоречащие франшизе или перечню исключений из покрытия.',
+            practice: 'Ищите пункты, противоречащие франшизе, годным остаткам или перечню исключений из покрытия.',
           });
           return;
         }
@@ -753,7 +974,7 @@ function insuranceTask4(ctx: TaskContext): TaskController {
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Аудит договора и документов завершён (+${100 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: 'Выявлены два неправомерных требования: попытка обойти безусловную франшизу 150 000 ₽ и включить договорную неустойку в страховую выплату.',
+            why: `Выявлены все неправомерные требования (${totalDiscrepancies} из ${totalDiscrepancies}) до подписания расчёта выплаты.`,
             practice: 'Юридически точная проверка условий полиса защищает страховщика от переплат, а клиента — от необоснованного отказа.',
           });
           render();
@@ -761,8 +982,8 @@ function insuranceTask4(ctx: TaskContext): TaskController {
           ctx.audio.play('warning');
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
-            summary: 'Отметьте оба нарушения в условиях договора (Раздел 5 и Раздел 9).',
-            why: 'В договоре прямо указаны безусловная франшиза и исключение штрафов/неустоек.',
+            summary: `Отметьте все ${totalDiscrepancies} нарушения в условиях договора.`,
+            why: 'В договоре прямо указаны обязательные вычеты и исключения из покрытия.',
             practice: 'Проверьте каждый раздел сметы претензии по тексту полиса.',
           });
         }
@@ -780,11 +1001,17 @@ function insuranceTask4(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('insurance_claim');
       ctx.setHeader(
         'ЗАДАНИЕ 4 ИЗ 5 • ПРОВЕРКА ДОГОВОРА',
-        'Проверь документы и условия полиса',
-        'Проведите правовую экспертизу 5 пунктов страхового дела и отметьте 2 противоречия условиям договора.'
+        isBeg
+          ? 'Проверь 3 ключевых условия полиса'
+          : isExp
+            ? 'Юридическая экспертиза: 3 нарушения в деле'
+            : 'Проверь документы и условия полиса',
+        `Проведите правовую экспертизу ${clauses.length} пунктов страхового дела и отметьте ${totalDiscrepancies} противоречия условиям договора.`
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Отметьте Раздел 5 (игнорирование безусловной франшизы 150 000 ₽) и Раздел 9 (договорная неустойка 250 000 ₽).');
+      ctx.registerHint(() =>
+        `Отметьте: ${clauses.filter((c) => c.isDiscrepancy).map((c) => c.doc).join(', ')}.`
+      );
       ctx.showMentor('Внимательно сверьте требования заявителя с разделами договора о франшизе и исключениях!');
       render();
     },
@@ -801,13 +1028,22 @@ function insuranceTask4(ctx: TaskContext): TaskController {
 // ЗАДАНИЕ 5: «Принятие решения по страховой ситуации» (Расчёт выплаты и меры)
 // ============================================================================
 function insuranceTask5(ctx: TaskContext): TaskController {
-  // Direct damage = 1,450,000 ₽; Franchise = 150,000 ₽ => Payout = 1,300,000 ₽
-  let payoutInput = 1_450_000;
+  const isBeg = ctx.difficulty === 'beginner';
+  const isExp = ctx.difficulty === 'expert';
+
+  const directDamage = isBeg ? 1_200_000 : isExp ? 2_150_000 : 1_450_000;
+  const franchise = isBeg ? 100_000 : isExp ? 200_000 : 150_000;
+  const salvage = isExp ? 100_000 : 0;
+  const targetPayout = directDamage - franchise - salvage;
+
+  let payoutInput = directDamage;
   let decisionType: 'full' | 'partial_franchise' | 'reject' = 'full';
   let preventiveMeasure: 'gabions' | 'none' = 'none';
   let done = false;
 
-  const targetPayout = 1_300_000;
+  const formulaText = isExp
+    ? `Ущерб ${(directDamage / 1_000_000).toFixed(2)} млн − франшиза ${franchise / 1000} тыс. − годные остатки ${salvage / 1000} тыс.`
+    : `Ущерб ${directDamage.toLocaleString('ru-RU')} ₽ − франшиза ${franchise.toLocaleString('ru-RU')} ₽`;
 
   const render = () => {
     ctx.container.innerHTML = '';
@@ -815,7 +1051,7 @@ function insuranceTask5(ctx: TaskContext): TaskController {
 
     appendModelNote(
       ctx.container,
-      'сформируйте итоговый страховой акт: выберите решение, рассчитайте выплату (Прямой ущерб 1 450 000 ₽ − Франшиза 150 000 ₽) и превентивную меру.'
+      `сформируйте итоговый страховой акт: выберите решение, рассчитайте выплату (${formulaText}) и превентивную меру.`
     );
 
     const box = document.createElement('div');
@@ -831,7 +1067,7 @@ function insuranceTask5(ctx: TaskContext): TaskController {
       <div class="ledger-row" style="margin-top:6px;">
         <div class="ledger-info">
           <strong>2. Сумма страхового возмещения</strong>
-          <small>Ущерб 1 450 000 ₽ − франшиза 150 000 ₽</small>
+          <small>${formulaText}</small>
         </div>
         <div class="ledger-controls">
           <button type="button" class="btn-chip" id="ins-dec" ${done ? 'disabled' : ''}>−50 тыс.</button>
@@ -864,12 +1100,12 @@ function insuranceTask5(ctx: TaskContext): TaskController {
     });
     box.querySelector('#ins-dec')?.addEventListener('click', () => {
       ctx.audio.play('click');
-      payoutInput = Math.max(900_000, payoutInput - 50_000);
+      payoutInput = Math.max(800_000, payoutInput - 50_000);
       render();
     });
     box.querySelector('#ins-inc')?.addEventListener('click', () => {
       ctx.audio.play('click');
-      payoutInput = Math.min(2_100_000, payoutInput + 50_000);
+      payoutInput = Math.min(2_400_000, payoutInput + 50_000);
       render();
     });
 
@@ -885,7 +1121,7 @@ function insuranceTask5(ctx: TaskContext): TaskController {
             incidentActive: false,
             coveragePct: 100,
             status: 'protected',
-            headline: 'Выплата: 1.30 млн ₽',
+            headline: `Выплата: ${(targetPayout / 1_000_000).toFixed(2)} млн ₽`,
             subline: 'Акт подписан • Опоры укреплены',
           });
           ctx.world.spawnBurst(-3.2, 2.2, 2.5, 0x10b981);
@@ -894,13 +1130,13 @@ function insuranceTask5(ctx: TaskContext): TaskController {
           ctx.applyDelta({ budget: 12, reliability: 12, quality: 6 }, 110 + bonus);
           ctx.setSiteStatus({
             stageTitle: 'Страховое возмещение перечислено!',
-            message: 'Выплата 1 300 000 ₽ закрыла ремонт опоры, а берег укреплён габионами.',
+            message: `Выплата ${targetPayout.toLocaleString('ru-RU')} ₽ закрыла ремонт опоры, а берег укреплён габионами.`,
             tone: 'ok',
           });
           setEduFeedback(ctx.feedbackEl, {
             type: 'ok',
             summary: `Решение принято безупречно (+${110 + bonus} очков${bonus > 0 ? `, бонус +${bonus}` : ''})!`,
-            why: 'Возмещён прямой ущерб (1 450 000 ₽) за вычетом безусловной франшизы (150 000 ₽) = 1 300 000 ₽, без неустойки и с обязательным укреплением берега.',
+            why: `Возмещён прямой ущерб за вычетом франшизы${isExp ? ' и годных остатков' : ''} = ${targetPayout.toLocaleString('ru-RU')} ₽, без неустойки и с обязательным укреплением берега.`,
             practice: 'Финальное решение страхового специалиста не только компенсирует убыток, но и снижает риск повторной аварии.',
           });
           ctx.showMentor('Блестяще! Стройка получила выплату точно по договору и защищена от новых паводков.');
@@ -910,13 +1146,13 @@ function insuranceTask5(ctx: TaskContext): TaskController {
           ctx.applyDelta({ budget: scaledMetricPenalty(ctx, -4) }, -scaledPenalty(ctx, 10));
           const tips: string[] = [];
           if (decisionType !== 'partial_franchise') tips.push('признайте случай за вычетом франшизы');
-          if (payoutInput !== targetPayout) tips.push('рассчитайте выплату: 1 450 000 − 150 000 = 1 300 000 ₽ (1.30 млн ₽)');
+          if (payoutInput !== targetPayout) tips.push(`рассчитайте выплату: ${(targetPayout / 1_000_000).toFixed(2)} млн ₽`);
           if (preventiveMeasure !== 'gabions') tips.push('добавьте укрепление откоса габионами');
           setEduFeedback(ctx.feedbackEl, {
             type: 'warn',
             summary: `Уточните решение: ${tips.join('; ')}.`,
-            why: 'Отказ без оснований нарушает права клиента, а переплата сверх франшизы приносит убыток компании.',
-            practice: 'Проверьте математику расчёта: Прямой ущерб − Безусловная франшиза.',
+            why: 'Отказ без оснований нарушает права клиента, а переплата сверх договора приносит убыток компании.',
+            practice: `Проверьте математику расчёта: ${formulaText}.`,
           });
         }
       });
@@ -933,11 +1169,11 @@ function insuranceTask5(ctx: TaskContext): TaskController {
       ctx.world.focusCamera('insurance_site');
       ctx.setHeader(
         'ЗАДАНИЕ 5 ИЗ 5 • ИТОГОВОЕ РЕШЕНИЕ',
-        'Прими решение по страховому случаю',
-        'Утвердите справедливую сумму выплаты с учётом франшизы и превентивной защиты объекта.'
+        isExp ? 'Расчёт сложной выплаты (франшиза + остатки)' : 'Прими решение по страховому случаю',
+        'Утвердите справедливую сумму выплаты с учётом условий договора и превентивной защиты объекта.'
       );
       clearFeedback(ctx.feedbackEl);
-      ctx.registerHint(() => 'Выберите «Признать и выплатить за вычетом франшизы», сумму 1.30 млн ₽ и меру «Укрепить откос габионами».');
+      ctx.registerHint(() => `Выберите «Признать и выплатить за вычетом франшизы», сумму ${(targetPayout / 1_000_000).toFixed(2)} млн ₽ и меру «Укрепить откос габионами».`);
       ctx.showMentor('Последний шаг урегулирования убытков: рассчитайте выплату и подпишите страховой акт!');
       render();
     },
